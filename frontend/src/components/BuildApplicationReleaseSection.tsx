@@ -136,7 +136,15 @@ function ReleaseContents({ release }: { release: ApplicationRelease }) {
         <dt>Application version</dt>
         <dd>{release.application_version}</dd>
         <dt>Release status</dt>
-        <dd>{release.status}</dd>
+        <dd>
+          {release.status}
+          {release.status === "complete" && (
+            <p>
+              All declared outputs are durable. Release completion does not
+              indicate deployment status.
+            </p>
+          )}
+        </dd>
         <dt>Release ID</dt>
         <dd>
           <code>{release.id}</code>
