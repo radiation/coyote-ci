@@ -26,6 +26,8 @@ Start with this file, `docs/ai-context/current-priorities.md`, `docs/ai-context/
 
 ## Shared components and state
 
+- For visual changes, follow [the frontend design guide](../frontend-design.md). The shared theme and responsive shell rules live in `frontend/src/styles.css`; Overview is the reference for unboxed operational sections.
+
 - `frontend/src/components`: reusable visual sections and widgets. Inspect only the components rendered by the page you are changing.
 - `frontend/src/api/client.ts`: shared API client export surface and common helpers.
 - `frontend/src/api/personalTokenClient.ts`: personal API-token list/create/revoke helpers used by the self-service settings page.

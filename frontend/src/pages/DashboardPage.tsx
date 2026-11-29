@@ -30,14 +30,17 @@ function SnapshotNote<T>({
 }) {
   if (denied(query.error))
     return <p role="alert">Access to {source} is unavailable.</p>;
-  const refreshed = formatTime(
-    query.dataUpdatedAt ? new Date(query.dataUpdatedAt).toISOString() : null,
+  const updatedAt = query.dataUpdatedAt
+    ? new Date(query.dataUpdatedAt).toISOString()
+    : undefined;
+  const refreshed = (
+    <time dateTime={updatedAt}>{formatTime(updatedAt ?? null)}</time>
   );
   if (query.error)
     return (
       <p role="alert">
         Unable to refresh {source}.
-        {query.data ? ` Last known results · refreshed ${refreshed}` : ""}
+        {query.data && <> Last known results · refreshed {refreshed}</>}
       </p>
     );
   if (!query.data) return <p role="status">Loading {source}…</p>;
@@ -157,10 +160,7 @@ export function DashboardPage() {
         }
       />
 
-      <section
-        className="panel dashboard-panel"
-        aria-labelledby="overview-active"
-      >
+      <section className="overview-section" aria-labelledby="overview-active">
         <h3 id="overview-active">Active work</h3>
         <SnapshotNote query={queue} source="queue" />
         {entries && (
@@ -188,7 +188,7 @@ export function DashboardPage() {
       </section>
       <div className="overview-history">
         <section
-          className="panel dashboard-panel"
+          className="overview-section"
           aria-labelledby="overview-failures"
         >
           <div className="dashboard-panel-header">
@@ -211,7 +211,7 @@ export function DashboardPage() {
           )}
         </section>
         <section
-          className="panel dashboard-panel"
+          className="overview-section"
           aria-labelledby="overview-activity"
         >
           <div className="dashboard-panel-header">
@@ -232,10 +232,7 @@ export function DashboardPage() {
           )}
         </section>
       </div>
-      <section
-        className="panel dashboard-panel"
-        aria-labelledby="overview-workers"
-      >
+      <section className="overview-section" aria-labelledby="overview-workers">
         <div className="dashboard-panel-header">
           <h3 id="overview-workers">Worker status</h3>
           <Link to="/workers">View workers</Link>

@@ -99,6 +99,16 @@ describe("DashboardPage", () => {
       { ...entry(4, "running"), started_at: "2026-05-01T04:00:00Z" },
     ]);
     renderPage();
+    expect(
+      screen
+        .getAllByRole("region")
+        .map((section) => within(section).getByRole("heading").textContent),
+    ).toEqual([
+      "Active work",
+      "Recent failures",
+      "Other recent activity",
+      "Worker status",
+    ]);
     const active = region("Active work");
     expect(
       await active.findByRole("link", { name: "4 Running" }),
