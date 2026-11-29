@@ -5,6 +5,7 @@ import {
   getArtifact,
   listBuilds,
   getBuild,
+  getBuildApplicationRelease,
   cancelBuild,
   rerunBuild,
   listQueue,
@@ -71,6 +72,23 @@ import {
 } from "../api/client";
 
 describe("API client - types", () => {
+  it("reads the build application release with credentials and cancellation", async () => {
+    const data = { id: "release-1", outputs: [] };
+    const fetch = vi
+      .spyOn(globalThis, "fetch")
+      .mockResolvedValue(Response.json({ data }));
+    const { signal } = new AbortController();
+    try {
+      expect(await getBuildApplicationRelease("build/1", signal)).toEqual(data);
+      expect(fetch).toHaveBeenCalledWith(
+        "/api/builds/build%2F1/application-release",
+        { credentials: "include", signal },
+      );
+    } finally {
+      fetch.mockRestore();
+    }
+  });
+
   it("should export API functions", () => {
     expect(typeof listBuilds).toBe("function");
     expect(typeof getBuild).toBe("function");

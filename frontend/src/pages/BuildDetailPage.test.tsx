@@ -31,6 +31,14 @@ import {
 import type { Build, BuildArtifact, BuildStep } from "../types";
 import { formatCompactTime } from "../utils/time";
 
+vi.mock("../auth-context", () => ({
+  useAuth: () => ({
+    authMode: "header",
+    authStatus: "authenticated",
+    currentUser: { id: "reader" },
+  }),
+}));
+
 vi.mock("../api", () => ({
   buildStepLogStreamURL: vi.fn(),
   cancelBuild: vi.fn(),

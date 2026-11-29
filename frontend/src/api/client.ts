@@ -57,6 +57,7 @@ export {
   cancelBuild,
   createJobVersionTags,
   getBuild,
+  getBuildApplicationRelease,
   getBuildArtifacts,
   getBuildSteps,
   getStepLogs,

@@ -18,6 +18,7 @@ import {
 import { PageHeader } from "../components/PageHeader";
 import { StatusBadge } from "../components/StatusBadge";
 import { BuildArtifactsSection } from "../components/BuildArtifactsSection";
+import { BuildApplicationReleaseSection } from "../components/BuildApplicationReleaseSection";
 import {
   buildGitHubCommitURL,
   buildGitHubRefURL,
@@ -362,6 +363,10 @@ export function BuildDetailPage() {
         artifactsLoading={artifactsLoading}
         artifactsError={artifactsError}
         onAssignVersion={assignArtifactVersion}
+      />
+      <BuildApplicationReleaseSection
+        key={`release-${currentBuild.id}`}
+        build={currentBuild}
       />
       <ProvenancePanel
         build={currentBuild}

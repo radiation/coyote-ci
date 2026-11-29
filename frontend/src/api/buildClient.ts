@@ -13,6 +13,7 @@ import type {
   VersionTag,
   VersionTagCreateRequest,
 } from "../types/build";
+import type { ApplicationRelease } from "../types/applicationRelease";
 import { BASE, fetchJSON, postJSON, postNoBodyJSON } from "./request";
 
 export async function listBuilds(input?: {
@@ -48,6 +49,17 @@ export async function listBuilds(input?: {
 export async function getBuild(id: string): Promise<Build> {
   const envelope = await fetchJSON<DataEnvelope<Build>>(
     `/builds/${encodeURIComponent(id)}`,
+  );
+  return envelope.data;
+}
+
+export async function getBuildApplicationRelease(
+  id: string,
+  signal?: AbortSignal,
+) {
+  const envelope = await fetchJSON<DataEnvelope<ApplicationRelease>>(
+    `/builds/${encodeURIComponent(id)}/application-release`,
+    { signal },
   );
   return envelope.data;
 }
