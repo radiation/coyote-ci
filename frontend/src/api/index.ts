@@ -20,6 +20,7 @@ export {
   deleteProject,
   listJobsByProject,
   getBuild,
+  getBuildApplicationRelease,
   cancelBuild,
   rerunBuild,
   getBuildSteps,

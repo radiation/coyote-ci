@@ -689,6 +689,21 @@ fieldset {
   align-items: flex-start;
 }
 
+.application-release-body {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.application-release-body dl {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 0.25rem 1rem;
+}
+.application-release-body dd {
+  margin: 0;
+}
+.application-release-body li + li {
+  margin-top: 0.5rem;
+}
 .investigation-page {
   min-width: 0;
 }
