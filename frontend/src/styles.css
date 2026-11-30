@@ -36,7 +36,7 @@ nav[aria-label="Artifact views"] [aria-current="page"] {
   --color-focus: #236897;
   --color-disabled-text: var(--color-text-muted);
   --color-disabled-bg: var(--color-surface-muted);
-  --color-header-bg: var(--color-surface);
+  --color-header-bg: #dceaf4;
   --color-header-border: var(--color-border);
   --color-header-pill: var(--color-surface-muted);
   --color-header-pill-active: var(--color-nav-selected);
@@ -76,6 +76,7 @@ nav[aria-label="Artifact views"] [aria-current="page"] {
 
 :root[data-theme="dark"] {
   color-scheme: dark;
+  --color-header-bg: var(--color-surface);
   --color-bg: #1e1a17;
   --color-surface: #2a2521;
   --color-surface-muted: #302a26;
@@ -656,6 +657,182 @@ fieldset {
 
 .project-create summary {
   cursor: pointer;
+}
+
+.ci-workspace {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-3);
+  overflow-wrap: anywhere;
+  font-variant-numeric: tabular-nums;
+}
+
+.ci-workspace > :is(a, button),
+.ci-workspace .job-form > button {
+  justify-self: start;
+  align-self: flex-start;
+}
+
+.ci-workspace
+  :is(
+    .detail-panel,
+    .settings-panel,
+    .dashboard-panel,
+    .detail-grid,
+    .detail-summary,
+    .table
+  ) {
+  min-width: 0;
+  background: transparent;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+  padding: 0;
+}
+
+.ci-workspace :is(.detail-panel, .settings-panel, .dashboard-panel) {
+  border-top: 1px solid var(--color-border);
+  padding-block: var(--space-3);
+}
+
+.ci-workspace h3 {
+  margin: 0 0 var(--space-2);
+  font-size: 1.1rem;
+}
+.ci-workspace .activity-list {
+  gap: 0;
+}
+.ci-workspace .activity-list-item {
+  padding-block: var(--space-2);
+}
+.ci-workspace .activity-list-meta {
+  white-space: normal;
+}
+.ci-workspace :is(.project-job-row, .directory-project) {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 1fr) minmax(7rem, auto);
+  gap: var(--space-3);
+  align-items: baseline;
+}
+.ci-workspace :is(.project-job-row, .directory-project) > :last-child {
+  justify-self: end;
+}
+.job-identity {
+  display: grid;
+  justify-items: start;
+  gap: var(--space-1);
+}
+.job-identity > a:first-child,
+.project-job-row > a:first-child {
+  font-weight: 650;
+}
+.job-identity :is(details, a + a) {
+  font-size: 0.875rem;
+}
+.ci-workspace summary {
+  color: var(--color-link);
+  cursor: pointer;
+}
+.job-metadata {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: var(--space-1) var(--space-3);
+  padding-block: var(--space-2);
+}
+.job-metadata dt {
+  color: var(--color-text-muted);
+}
+.ci-workspace .job-view-nav {
+  flex-wrap: wrap;
+  gap: var(--space-4);
+}
+.ci-workspace .detail-actions-row a:not(.action-link) {
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  padding: var(--space-1) 0;
+  color: var(--color-link);
+}
+.ci-workspace .detail-actions-row a:not(.action-link):hover {
+  background: transparent;
+  text-decoration: underline;
+}
+.ci-workspace .job-view-nav a[aria-current="page"] {
+  color: var(--color-text);
+  text-decoration-line: underline;
+  text-decoration-color: var(--color-accent);
+  text-decoration-thickness: 2px;
+}
+.ci-workspace .table :is(th, td) {
+  padding: var(--space-2);
+}
+.ci-workspace .table {
+  overflow: visible;
+}
+.ci-workspace .job-form {
+  width: min(100%, 46rem);
+  gap: var(--space-1);
+}
+.ci-workspace .job-form > label {
+  margin-top: var(--space-2);
+}
+.ci-workspace
+  .job-form
+  :is(input:not([type="checkbox"], [type="radio"]), select) {
+  min-height: 2.25rem;
+}
+.ci-workspace :is(input, select, textarea, fieldset) {
+  min-width: 0;
+  max-width: 100%;
+}
+.ci-workspace .job-form fieldset,
+.ci-workspace .job-form label[for="job-repository-url"] {
+  margin-top: var(--space-3);
+  border: 0;
+  border-top: 1px solid var(--color-border);
+  padding: var(--space-3) 0 0;
+  border-radius: 0;
+  background: transparent;
+}
+.ci-workspace .job-form textarea {
+  width: 100%;
+  font: 0.9rem/1.5 var(--font-mono);
+}
+.ci-workspace .destructive-action {
+  color: var(--color-error-text);
+  background: var(--color-error-bg);
+  border: 1px solid var(--color-error-border);
+}
+.ci-workspace .job-latest-output-item {
+  flex-wrap: wrap;
+}
+
+@media (max-width: 640px) {
+  .ci-workspace :is(.project-job-row, .directory-project) {
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: var(--space-1) var(--space-2);
+  }
+  .ci-workspace :is(.project-job-row, .directory-project) > :nth-child(2) {
+    grid-column: 1;
+  }
+  .ci-workspace :is(.project-job-row, .directory-project) > :last-child {
+    grid-column: 2;
+    grid-row: 1 / span 2;
+  }
+  .ci-workspace .table-actions {
+    flex-direction: column;
+  }
+  .ci-workspace .table {
+    display: block;
+    max-width: 100%;
+    overflow-x: auto;
+  }
+  .ci-workspace .table :is(th, td) {
+    min-width: 5rem;
+  }
+  .ci-workspace .activity-list-item:not(.project-job-row) {
+    flex-wrap: wrap;
+  }
 }
 
 .page-header-copy {

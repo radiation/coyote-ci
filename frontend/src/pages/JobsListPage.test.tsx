@@ -108,6 +108,10 @@ describe("JobsListPage", () => {
 
     await waitFor(() => {
       expect(screen.getByText("backend-ci")).toBeTruthy();
+      expect(screen.getByRole("list", { name: "Jobs" })).toBeVisible();
+      const summary = screen.getByLabelText("Details for backend-ci");
+      fireEvent.click(summary);
+      expect(summary.parentElement).toHaveAttribute("open");
       expect(screen.getByRole("link", { name: "Platform" })).toHaveAttribute(
         "href",
         "/projects/project-1",
@@ -126,6 +130,40 @@ describe("JobsListPage", () => {
       expect(screen.getByText(/#9/)).toBeTruthy();
     });
   });
+
+  it.each([
+    { pushEnabled: true, trigger: "Any branch" },
+    { pushEnabled: false, trigger: "Off" },
+  ])(
+    "shows $trigger for a job without a push branch or build history",
+    async ({ pushEnabled, trigger }) => {
+      mockedListJobs.mockResolvedValueOnce([
+        {
+          id: "job-2",
+          project_id: "project-2",
+          name: "release-ci",
+          enabled: false,
+          priority: 5,
+          repository_url: "https://example.com/release.git",
+          default_ref: "main",
+          push_enabled: pushEnabled,
+          pull_request_enabled: false,
+          pipeline_yaml: "steps: []",
+          created_at: "2026-03-30T00:00:00Z",
+          updated_at: "2026-03-30T00:00:00Z",
+        },
+      ]);
+
+      renderPage();
+      expect(
+        await screen.findByRole("link", { name: "project-2" }),
+      ).toHaveAttribute("href", "/projects/project-2");
+      expect(screen.getByText("No builds yet")).toBeVisible();
+      fireEvent.click(screen.getByLabelText("Details for release-ci"));
+      expect(screen.getByText("Disabled")).toBeVisible();
+      expect(screen.getByText(trigger)).toBeVisible();
+    },
+  );
 
   it("runs job and navigates to created build", async () => {
     renderPage();
