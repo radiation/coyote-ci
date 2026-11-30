@@ -1,5 +1,11 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import {
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { MemoryRouter } from "react-router-dom";
 import { ProjectsListPage } from "./ProjectsListPage";
@@ -120,6 +126,25 @@ describe("ProjectsListPage", () => {
     fireEvent.change(search, { target: { value: "PLAT" } });
     expect(screen.getByRole("link", { name: "Platform" })).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Delete" })).toBeNull();
+  });
+
+  it("shows a placeholder for a project without a description", async () => {
+    mockedListProjects.mockResolvedValueOnce([
+      {
+        id: "project-2",
+        name: "Release",
+        slug: "release",
+        created_at: "2026-05-01T00:00:00Z",
+        updated_at: "2026-05-01T00:00:00Z",
+      },
+    ]);
+
+    renderPage();
+    const row = await screen.findByRole("listitem");
+    expect(within(row).getByText("—")).toBeVisible();
+    expect(
+      within(row).getByRole("link", { name: "Open Release" }),
+    ).toHaveAttribute("href", "/projects/project-2");
   });
 
   it("creates a project and navigates to its detail page", async () => {
