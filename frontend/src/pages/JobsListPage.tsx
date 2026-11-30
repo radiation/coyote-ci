@@ -26,7 +26,7 @@ export function JobsListPage() {
   );
 
   return (
-    <>
+    <div className="ci-workspace">
       <div className="page-header-row">
         <div>
           <h2>Jobs</h2>
@@ -58,70 +58,63 @@ export function JobsListPage() {
       )}
 
       {jobs && jobs.length > 0 && (
-        <table className="table">
-          <thead>
-            <tr>
-              <th>Name</th>
-              <th>Project</th>
-              <th>Priority</th>
-              <th>Repository</th>
-              <th>Default Ref</th>
-              <th>Enabled</th>
-              <th>Push Trigger</th>
-              <th>Latest Build</th>
-              <th>Updated</th>
-              <th>Actions</th>
-            </tr>
-          </thead>
-          <tbody>
-            {jobs.map((job) => (
-              <tr key={job.id}>
-                <td>
-                  <Link to={`/jobs/${job.id}`}>{job.name}</Link>
-                </td>
-                <td>
-                  <Link to={`/projects/${job.project_id}`}>
-                    {projectNames.get(job.project_id) ?? job.project_id}
-                  </Link>
-                </td>
-                <td>{job.priority}</td>
-                <td>{job.repository_url}</td>
-                <td>{job.default_ref}</td>
-                <td>{job.enabled ? "Enabled" : "Disabled"}</td>
-                <td>
-                  {job.push_enabled
-                    ? job.push_branch
-                      ? `On ${job.push_branch}`
-                      : "Any branch"
-                    : "Off"}
-                </td>
-                <td>
-                  {job.latest_build ? (
-                    <div>
-                      <Link to={`/builds/${job.latest_build.id}`}>
-                        <StatusBadge status={job.latest_build.status} />
-                      </Link>
-                      <div className="subtle-text">
-                        #{job.latest_build.build_number} ·{" "}
-                        {formatTime(job.latest_build.created_at)}
-                      </div>
+        <ul className="activity-list" aria-label="Jobs">
+          {jobs.map((job) => (
+            <li className="activity-list-item project-job-row" key={job.id}>
+              <div className="job-identity">
+                <Link to={`/jobs/${job.id}`}>{job.name}</Link>
+                <Link to={`/projects/${job.project_id}`}>
+                  {projectNames.get(job.project_id) ?? job.project_id}
+                </Link>
+                <details>
+                  <summary aria-label={`Details for ${job.name}`}>
+                    Details
+                  </summary>
+                  <dl className="job-metadata">
+                    <dt>Priority</dt>
+                    <dd>{job.priority}</dd>
+                    <dt>Repository</dt>
+                    <dd>{job.repository_url}</dd>
+                    <dt>Default Ref</dt>
+                    <dd>{job.default_ref}</dd>
+                    <dt>State</dt>
+                    <dd>{job.enabled ? "Enabled" : "Disabled"}</dd>
+                    <dt>Push Trigger</dt>
+                    <dd>
+                      {job.push_enabled
+                        ? job.push_branch
+                          ? `On ${job.push_branch}`
+                          : "Any branch"
+                        : "Off"}
+                    </dd>
+                    <dt>Updated</dt>
+                    <dd>{formatTime(job.updated_at)}</dd>
+                  </dl>
+                </details>
+              </div>
+              <div>
+                {job.latest_build ? (
+                  <div>
+                    <Link to={`/builds/${job.latest_build.id}`}>
+                      <StatusBadge status={job.latest_build.status} />
+                    </Link>
+                    <div className="subtle-text">
+                      #{job.latest_build.build_number} ·{" "}
+                      {formatTime(job.latest_build.created_at)}
                     </div>
-                  ) : (
-                    <span className="subtle-text">No builds yet</span>
-                  )}
-                </td>
-                <td>{formatTime(job.updated_at)}</td>
-                <td>
-                  <div className="table-actions">
-                    <Link to={`/jobs/${job.id}`}>Open</Link>
-                    <RunJobAction jobID={job.id} jobName={job.name} />
                   </div>
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
+                ) : (
+                  <span className="subtle-text">No builds yet</span>
+                )}
+              </div>
+              <div className="table-actions">
+                <Link to={`/jobs/${job.id}`}>Open</Link>
+                <RunJobAction jobID={job.id} jobName={job.name} />
+              </div>
+            </li>
+          ))}
+        </ul>
       )}
-    </>
+    </div>
   );
 }

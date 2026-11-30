@@ -174,7 +174,7 @@ export function JobCreatePage() {
   };
 
   return (
-    <>
+    <div className="ci-workspace">
       <Link
         to={
           hasRequestedProject
@@ -367,6 +367,6 @@ export function JobCreatePage() {
       </form>
 
       {errorMessage && <p className="error-text">{errorMessage}</p>}
-    </>
+    </div>
   );
 }

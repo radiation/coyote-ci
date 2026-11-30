@@ -26,7 +26,7 @@ function PublicProjectsListPage() {
   });
 
   return (
-    <>
+    <div className="ci-workspace">
       <h2>Public Projects</h2>
       <p className="subtle-text">Browse projects that are shared publicly.</p>
       {isLoading && <p>Loading projects…</p>}
@@ -58,7 +58,7 @@ function PublicProjectsListPage() {
           </tbody>
         </table>
       )}
-    </>
+    </div>
   );
 }
 
@@ -121,7 +121,7 @@ function AuthenticatedProjectsListPage() {
   };
 
   return (
-    <>
+    <div className="ci-workspace">
       <div className="page-header-row">
         <div>
           <h2>Projects</h2>
@@ -199,38 +199,38 @@ function AuthenticatedProjectsListPage() {
         <p>No matching projects.</p>
       )}
       {visible && visible.length > 0 && (
-        <table className="table">
-          <thead>
-            <tr>
-              <th>Name</th>
-              <th>Slug</th>
-              <th>Description</th>
-              <th>Updated</th>
-              <th>Actions</th>
-            </tr>
-          </thead>
-          <tbody>
-            {visible.map((project) => (
-              <tr key={project.id}>
-                <td>
-                  <Link to={`/projects/${project.id}`}>{project.name}</Link>
-                </td>
-                <td>{project.slug}</td>
-                <td>{project.description || "—"}</td>
-                <td>{formatTime(project.updated_at)}</td>
-                <td>
-                  <Link
-                    aria-label={`Settings for ${project.name}`}
-                    to={`/projects/${project.id}?view=settings`}
-                  >
-                    Settings
-                  </Link>
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
+        <ul className="activity-list" aria-label="Projects">
+          {visible.map((project) => (
+            <li
+              key={project.id}
+              className="activity-list-item directory-project"
+            >
+              <div>
+                <Link to={`/projects/${project.id}`}>{project.name}</Link>
+                <p className="subtle-text">{project.slug}</p>
+                <p>{project.description || "—"}</p>
+              </div>
+              <span className="subtle-text">
+                Updated {formatTime(project.updated_at)}
+              </span>
+              <div className="table-actions">
+                <Link
+                  aria-label={`Open ${project.name}`}
+                  to={`/projects/${project.id}`}
+                >
+                  Open
+                </Link>{" "}
+                <Link
+                  aria-label={`Settings for ${project.name}`}
+                  to={`/projects/${project.id}?view=settings`}
+                >
+                  Settings
+                </Link>
+              </div>
+            </li>
+          ))}
+        </ul>
       )}
-    </>
+    </div>
   );
 }

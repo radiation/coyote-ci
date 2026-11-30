@@ -117,7 +117,7 @@ export function JobDetailPage() {
       : (latestSuccessfulBuild?.id.slice(0, 8) ?? "—");
 
   return (
-    <>
+    <div className="ci-workspace">
       <Link to="/jobs">← Back to jobs</Link>
       <div className="detail-main-column">
         <div className="page-header-row">
@@ -423,6 +423,6 @@ export function JobDetailPage() {
           </>
         )}
       </div>
-    </>
+    </div>
   );
 }

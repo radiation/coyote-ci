@@ -153,7 +153,7 @@ function PublicProjectDetailPage() {
   if (!project) return <p className="error-text">Project not found.</p>;
 
   return (
-    <>
+    <div className="ci-workspace">
       <Link to="/projects">← Back to projects</Link>
       <div className="page-header-row">
         <div className="page-header-copy">
@@ -211,7 +211,7 @@ function PublicProjectDetailPage() {
           </table>
         )}
       </section>
-    </>
+    </div>
   );
 }
 
@@ -224,7 +224,7 @@ function ProjectWorkspace({ project }: { project: Project }) {
     ) ?? "Overview";
   const scope = { type: "project", projectId: project.id } as const;
   return (
-    <>
+    <div className="ci-workspace">
       <Link to="/projects">← Back to projects</Link>
       <header>
         <h2>{project.name}</h2>
@@ -283,7 +283,7 @@ function ProjectWorkspace({ project }: { project: Project }) {
       {view === "Jobs" && <ProjectJobsSection id={project.id} />}
       {view === "Builds" && <ProjectBuildsSection id={project.id} />}
       {view === "Settings" && <ProjectSettingsSection id={project.id} />}
-    </>
+    </div>
   );
 }
 
@@ -383,7 +383,7 @@ function ProjectSettingsSection({ id }: { id: string }) {
 
   return (
     <>
-      <section className="settings-panel" style={{ marginTop: 16 }}>
+      <section className="settings-panel">
         <h3>Project Members</h3>
         {usersError && (
           <p className="error-text" role="status">
@@ -498,6 +498,7 @@ function ProjectSettingsSection({ id }: { id: string }) {
             <button
               disabled={deletion.isPending}
               onClick={() => deletion.mutate()}
+              className="destructive-action"
             >
               {deletion.isPending ? "Deleting…" : "Confirm deletion"}
             </button>
@@ -509,7 +510,12 @@ function ProjectSettingsSection({ id }: { id: string }) {
             </button>
           </>
         ) : (
-          <button onClick={() => setConfirmDelete(true)}>Delete project</button>
+          <button
+            className="destructive-action"
+            onClick={() => setConfirmDelete(true)}
+          >
+            Delete project
+          </button>
         )}
         {deletion.error && (
           <p role="alert" className="error-text">

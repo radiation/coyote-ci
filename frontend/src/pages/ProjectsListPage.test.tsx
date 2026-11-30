@@ -109,6 +109,11 @@ describe("ProjectsListPage", () => {
     expect(
       screen.getByRole("link", { name: "Settings for Platform" }),
     ).toHaveAttribute("href", "/projects/project-1?view=settings");
+    expect(screen.getByRole("list", { name: "Projects" })).toBeVisible();
+    expect(screen.getByRole("link", { name: "Open Platform" })).toHaveAttribute(
+      "href",
+      screen.getByRole("link", { name: "Platform" }).getAttribute("href"),
+    );
     const search = screen.getByRole("searchbox", { name: "Find a project" });
     fireEvent.change(search, { target: { value: "missing" } });
     expect(screen.getByText("No matching projects.")).toBeTruthy();

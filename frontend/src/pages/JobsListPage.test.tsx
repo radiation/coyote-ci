@@ -108,6 +108,10 @@ describe("JobsListPage", () => {
 
     await waitFor(() => {
       expect(screen.getByText("backend-ci")).toBeTruthy();
+      expect(screen.getByRole("list", { name: "Jobs" })).toBeVisible();
+      const summary = screen.getByLabelText("Details for backend-ci");
+      fireEvent.click(summary);
+      expect(summary.parentElement).toHaveAttribute("open");
       expect(screen.getByRole("link", { name: "Platform" })).toHaveAttribute(
         "href",
         "/projects/project-1",
