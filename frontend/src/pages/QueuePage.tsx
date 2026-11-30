@@ -421,7 +421,7 @@ export function QueuePage() {
   );
 
   return (
-    <div className="page-content page-queue">
+    <div className="page-content ci-workspace page-queue">
       <PageHeader
         title="Queue"
         description="Active and recent build execution across accessible projects."

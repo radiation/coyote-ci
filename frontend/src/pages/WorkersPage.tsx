@@ -103,7 +103,7 @@ export function WorkersPage() {
   ).length;
 
   return (
-    <div className="page-content page-workers">
+    <div className="page-content ci-workspace page-workers">
       <PageHeader
         title="Workers"
         description="Current worker heartbeats, leases, and claimed build execution."
