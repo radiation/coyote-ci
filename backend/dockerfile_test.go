@@ -110,7 +110,7 @@ func TestFrontendDockerfileKeepsNativeDependenciesOutOfRuntime(t *testing.T) {
 		t.Fatal(readErr)
 	}
 	build, runtime, found := strings.Cut(string(contents), "\nFROM nginx:alpine\n")
-	if !found || !strings.HasPrefix(build, "FROM --platform=$BUILDPLATFORM node:22-alpine AS build\n") {
+	if !found || !strings.HasPrefix(build, "FROM --platform=$BUILDPLATFORM node:26-alpine AS build\n") {
 		t.Fatal("frontend must build natively and retain a target-platform Nginx runtime")
 	}
 	if !strings.Contains(build, "RUN npm ci\n") || !strings.Contains(build, "npm run build") {
