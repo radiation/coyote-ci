@@ -884,8 +884,8 @@ fieldset {
   position: sticky;
   top: 80px;
   z-index: 3;
-  background: var(--color-surface);
-  padding: 12px;
+  background: var(--color-bg);
+  padding-block: var(--space-2);
   border-bottom: 1px solid var(--color-border);
 }
 .investigation-context,
@@ -903,6 +903,7 @@ fieldset {
   min-width: 0;
   background: var(--color-surface);
   border: 1px solid var(--color-border);
+  border-radius: var(--radius-panel);
 }
 .investigation-bar,
 .investigation-nav h4 {
@@ -911,6 +912,24 @@ fieldset {
 .investigation-bar {
   padding: 8px 12px;
   border-bottom: 1px solid var(--color-border);
+}
+.investigation-bar h3 {
+  margin: 0;
+}
+.investigation-page .build-detail-header-actions :is(a, button),
+.investigation-bar button {
+  min-height: 2rem;
+  border-radius: var(--radius-control);
+  padding: var(--space-1) var(--space-2);
+}
+.investigation-page .build-detail-header-actions a {
+  color: var(--color-link);
+  border-color: transparent;
+  background: transparent;
+}
+.investigation-page > details {
+  border-top: 1px solid var(--color-border);
+  padding-block: var(--space-2);
 }
 .investigation h3,
 .investigation h4 {
@@ -930,10 +949,12 @@ fieldset {
 }
 .investigation-nav {
   border-right: 1px solid var(--color-border);
+  background: var(--color-surface-muted);
 }
 .investigation-nav h4 {
   padding: 8px 12px;
-  background: var(--color-surface-muted);
+  color: var(--color-text-muted);
+  background: var(--color-surface-strong);
   font-size: 0.85rem;
 }
 .investigation-nav small {
@@ -958,6 +979,9 @@ fieldset {
   border-color: var(--color-accent);
   background: var(--color-accent-soft);
 }
+.investigation-nav button:hover:not([aria-current="step"]) {
+  background: var(--color-surface-strong);
+}
 .investigation-detail {
   min-height: 0;
   min-width: 0;
@@ -981,7 +1005,8 @@ fieldset {
   padding: 8px 12px;
 }
 .investigation-detail [aria-selected="true"] {
-  color: var(--color-accent);
+  font-weight: 700;
+  color: var(--color-link);
   border-color: currentColor;
 }
 .investigation-detail [role="tabpanel"] {
@@ -998,6 +1023,8 @@ fieldset {
 .investigation-detail .step-log-pre {
   max-height: none;
   overflow: visible;
+  white-space: pre;
+  font: 0.875rem/1.55 var(--font-mono);
 }
 .investigation-facts {
   display: grid;
@@ -1016,7 +1043,7 @@ fieldset {
   overflow-wrap: anywhere;
 }
 .investigation :focus-visible {
-  outline: 2px solid var(--color-accent);
+  outline: 2px solid var(--color-focus);
   outline-offset: -2px;
 }
 @media (max-width: 760px) {
@@ -1372,6 +1399,47 @@ fieldset {
   align-items: start;
 }
 
+.page-queue .artifact-filters-panel {
+  display: block;
+  margin: 0;
+  padding: 0;
+  background: transparent;
+  border: 0;
+  box-shadow: none;
+}
+.page-queue h2 {
+  margin: var(--space-3) 0 0;
+}
+.page-queue .activity-list-detail-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-1) var(--space-3);
+  font-size: 0.85rem;
+}
+.page-queue .activity-list-main {
+  flex: 1;
+}
+.page-queue .activity-list-meta {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+:is(.build-history, .page-queue) .artifact-filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: var(--space-2) var(--space-3);
+}
+:is(.build-history, .page-queue) .artifact-filter-field {
+  min-width: 0;
+  max-width: 100%;
+}
+:is(.build-history, .page-queue) .activity-list-title-row > a,
+.page-workers .activity-list-title-row > span.subtle-text {
+  font-family: var(--font-mono);
+}
+
 .build-history .artifact-filters,
 .build-history nav {
   display: flex;
@@ -1384,7 +1452,52 @@ fieldset {
 }
 
 .build-history .activity-list-main {
+  display: grid;
+  grid-template-columns: minmax(9rem, 1fr) minmax(9rem, 1fr) minmax(0, 2fr);
+  align-items: baseline;
+  gap: var(--space-1) var(--space-4);
+  width: 100%;
   overflow-wrap: anywhere;
+}
+
+.build-history .activity-list-item {
+  padding: var(--space-3) 0;
+  border: 0;
+  border-top: 1px solid var(--color-border);
+  border-radius: 0;
+  background: transparent;
+}
+
+.build-history .activity-list-detail-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-1) var(--space-3);
+  margin: 0;
+  font-variant-numeric: tabular-nums;
+}
+
+.build-history details {
+  grid-column: 1 / -1;
+  color: var(--color-text-muted);
+  font-size: 0.875rem;
+}
+
+.build-history summary {
+  width: fit-content;
+  color: var(--color-link);
+  cursor: pointer;
+}
+
+.build-history nav {
+  align-items: center;
+  font-size: 0.875rem;
+  font-variant-numeric: tabular-nums;
+}
+
+@media (max-width: 760px) {
+  .build-history .activity-list-main {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
 
 .build-history :focus-visible {
@@ -2101,7 +2214,30 @@ fieldset legend {
 }
 
 .worker-activity dt {
-  font-weight: 600;
+  color: var(--color-text-muted);
+  font-size: 0.8rem;
+}
+.page-workers .dashboard-summary-grid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-4);
+}
+.page-workers .summary-card {
+  width: auto;
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-2);
+  padding: 0;
+}
+.page-workers .summary-card :is(.summary-card-title, .summary-card-value) {
+  margin: 0;
+}
+.page-workers .summary-card-value {
+  font-size: 1.125rem;
+}
+.page-workers .workers-row-stale {
+  border-inline-start: 2px solid var(--color-error-border);
+  padding-inline: var(--space-2);
 }
 .worker-activity dd {
   margin: 0;

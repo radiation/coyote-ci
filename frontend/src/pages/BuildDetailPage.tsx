@@ -253,7 +253,7 @@ export function BuildDetailPage() {
     (artifact) => artifact.step_id === selected?.id,
   );
   return (
-    <div className="page-content page-build-detail investigation-page">
+    <div className="page-content ci-workspace page-build-detail investigation-page">
       <PageHeader
         eyebrow={
           <>

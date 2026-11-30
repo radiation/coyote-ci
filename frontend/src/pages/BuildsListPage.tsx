@@ -79,7 +79,7 @@ export function BuildsListPage() {
     `?${historyParams({ ...history, offset: nextOffset })}`;
 
   return (
-    <div className="page-content build-history">
+    <div className="page-content ci-workspace build-history">
       <PageHeader
         title="Builds"
         description={
