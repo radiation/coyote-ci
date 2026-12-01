@@ -95,14 +95,12 @@ describe("ScopedBuildActivityPanels", () => {
         limit: 6,
       });
       expect(mockedListJobsByProject).toHaveBeenCalledWith("project-1");
-      expect(screen.getByRole("link", { name: "Build #101" })).toHaveAttribute(
-        "href",
-        "/builds/build-queue-1",
-      );
-      expect(screen.getByRole("link", { name: "Build #100" })).toHaveAttribute(
-        "href",
-        "/builds/build-recent-1",
-      );
+      expect(
+        screen.getByRole("link", { name: "release #101" }),
+      ).toHaveAttribute("href", "/builds/build-queue-1");
+      expect(
+        screen.getByRole("link", { name: "release-history #100" }),
+      ).toHaveAttribute("href", "/builds/build-recent-1");
       expect(screen.getByRole("link", { name: "release" })).toHaveAttribute(
         "href",
         "/jobs/job-queue-1",

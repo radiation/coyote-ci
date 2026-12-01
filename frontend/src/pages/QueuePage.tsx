@@ -24,6 +24,7 @@ import {
   isActiveBuild,
   isCancelableBuild,
   isTerminalBuild,
+  formatBuildIdentity,
 } from "../utils/build";
 import { hydrateJobNames, missingJobNameProjectIDs } from "../utils/jobNames";
 import { formatDuration, formatTime } from "../utils/time";
@@ -102,10 +103,7 @@ function QueueSectionRow({
   onCancel,
 }: QueueSectionRowProps) {
   const duration = formatDuration(startedAt, finishedAt);
-  const buildLabel =
-    buildNumber != null
-      ? `Build #${buildNumber}`
-      : `Build ${buildID.slice(0, 8)}`;
+  const buildLabel = formatBuildIdentity(buildID, buildNumber, jobName);
 
   return (
     <li
@@ -113,7 +111,11 @@ function QueueSectionRow({
     >
       <div className="activity-list-main">
         <div className="activity-list-title-row">
-          <BuildIdentityLink id={buildID} number={buildNumber} />
+          <BuildIdentityLink
+            id={buildID}
+            number={buildNumber}
+            jobName={jobName}
+          />
           <StatusBadge status={status} />
         </div>
         <p className="subtle-text activity-list-context">

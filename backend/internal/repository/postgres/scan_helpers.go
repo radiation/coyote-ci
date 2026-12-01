@@ -37,11 +37,11 @@ func qualifyColumns(alias string, columns string) string {
 	return strings.Join(qualified, ", ")
 }
 
-func scanBuildList(scanner rowScanner) (domain.Build, error) {
+func scanBuildList(scanner rowScanner, extra ...any) (domain.Build, error) {
 	var build domain.Build
 	var nf buildNullFields
 
-	err := scanner.Scan(
+	columns := []any{
 		&build.ID,
 		&build.BuildNumber,
 		&build.ProjectID,
@@ -103,7 +103,8 @@ func scanBuildList(scanner rowScanner) (domain.Build, error) {
 		&nf.pullRequestHeadRef,
 		&nf.pullRequestHeadSHA,
 		&nf.pullRequestSourceMode,
-	)
+	}
+	err := scanner.Scan(append(columns, extra...)...)
 	if err != nil {
 		return domain.Build{}, err
 	}

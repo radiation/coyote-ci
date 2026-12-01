@@ -1141,9 +1141,11 @@ func TestBuildHandler_ListBuilds_ProjectFilterAndContext(t *testing.T) {
 	if err != nil {
 		t.Fatalf("create project failed: %v", err)
 	}
+	jobName := "Backend CI"
 	repo.builds["build-1"] = domain.Build{
 		ID:               "build-1",
 		ProjectID:        project.ID,
+		JobName:          &jobName,
 		Status:           domain.BuildStatusSuccess,
 		CreatedAt:        now,
 		CurrentStepIndex: 1,
@@ -1173,6 +1175,9 @@ func TestBuildHandler_ListBuilds_ProjectFilterAndContext(t *testing.T) {
 	buildMap, ok := listPayload[0].(map[string]any)
 	if !ok {
 		t.Fatalf("expected build object, got %T", listPayload[0])
+	}
+	if buildMap["job_name"] != "Backend CI" {
+		t.Fatalf("expected job_name Backend CI, got %v", buildMap["job_name"])
 	}
 	if buildMap["project_name"] != "Platform" {
 		t.Fatalf("expected project_name Platform, got %v", buildMap["project_name"])

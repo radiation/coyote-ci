@@ -23,6 +23,7 @@ type Build struct {
 	BuildNumber        int64
 	ProjectID          string
 	JobID              *string
+	JobName            *string
 	Priority           int
 	Status             BuildStatus
 	CreatedAt          time.Time

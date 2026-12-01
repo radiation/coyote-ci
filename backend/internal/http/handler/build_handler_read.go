@@ -66,7 +66,9 @@ func (h *BuildHandler) ListBuilds(w http.ResponseWriter, r *http.Request) {
 
 	responses := make([]api.BuildResponse, 0, len(builds))
 	for _, build := range builds {
-		responses = append(responses, toBuildResponse(build, projectLookup[build.ProjectID]))
+		response := toBuildResponse(build, projectLookup[build.ProjectID])
+		response.JobName = build.JobName
+		responses = append(responses, response)
 	}
 
 	writeDataJSON(w, http.StatusOK, api.BuildListResponse{Builds: responses})

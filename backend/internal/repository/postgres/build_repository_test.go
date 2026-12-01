@@ -425,6 +425,30 @@ func TestBuildRepository_ListLatestByJobIDs(t *testing.T) {
 	}
 }
 
+func TestBuildRepository_ListPagedJobNames(t *testing.T) {
+	db, mock, err := sqlmock.New()
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		mock.ExpectClose()
+		if closeErr := db.Close(); closeErr != nil {
+			t.Error(closeErr)
+		}
+	})
+	columns := strings.Split(buildListColumns, ", ")
+	rows := sqlmock.NewRows(append(columns, "name"))
+	for _, name := range []driver.Value{"Backend CI", nil} {
+		row := queueEntryMockRow(domain.Build{ID: "build", ProjectID: "project", Status: domain.BuildStatusQueued}, nil, nil, nil, nil, nil)
+		rows.AddRow(append(row[:len(columns)], name)...)
+	}
+	mock.ExpectQuery(`j.name FROM builds b LEFT JOIN jobs j ON j.id = b.job_id AND j.project_id::text = b.project_id WHERE b.project_id = \$1 ORDER BY b.created_at DESC LIMIT \$2 OFFSET \$3`).WithArgs("project", 10, 5).WillReturnRows(rows)
+	builds, err := NewBuildRepository(db).ListPaged(context.Background(), repository.ListParams{ProjectID: "project", Limit: 10, Offset: 5})
+	if err != nil || len(builds) != 2 || builds[0].JobName == nil || *builds[0].JobName != "Backend CI" || builds[1].JobName != nil {
+		t.Fatalf("unexpected paged builds: %+v, error: %v", builds, err)
+	}
+}
+
 func TestBuildRepository_ListActive(t *testing.T) {
 	db, mock, err := sqlmock.New()
 	if err != nil {

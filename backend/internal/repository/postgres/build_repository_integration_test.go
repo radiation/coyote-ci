@@ -12,7 +12,31 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgconn"
 	_ "github.com/jackc/pgx/v5/stdlib"
+
+	"github.com/radiation/coyote-ci/backend/internal/repository"
 )
+
+func TestBuildRepository_PostgresListPagedJobJoin(t *testing.T) {
+	databaseURL := strings.TrimSpace(os.Getenv("COYOTE_TEST_DATABASE_URL"))
+	if databaseURL == "" {
+		t.Skip("set COYOTE_TEST_DATABASE_URL to run Postgres integration tests")
+	}
+	db, err := sql.Open("pgx", databaseURL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		if closeErr := db.Close(); closeErr != nil {
+			t.Error(closeErr)
+		}
+	})
+	repo := NewBuildRepository(db)
+	for _, projectID := range []string{"", "legacy-project"} {
+		if _, listErr := repo.ListPaged(t.Context(), repository.ListParams{ProjectID: projectID, Limit: 1}); listErr != nil {
+			t.Fatalf("list builds for project %q: %v", projectID, listErr)
+		}
+	}
+}
 
 func TestBuildRepository_PostgresRejectsDuplicateBuildNumberWithinJob(t *testing.T) {
 	databaseURL := strings.TrimSpace(os.Getenv("COYOTE_TEST_DATABASE_URL"))

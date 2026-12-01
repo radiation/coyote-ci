@@ -119,10 +119,10 @@ describe("DashboardPage", () => {
     );
     expect(
       active
-        .getAllByRole("link", { name: /^Build #/ })
+        .getAllByRole("link", { name: /^Compile #/ })
         .map((link) => link.textContent),
-    ).toEqual(["Build #4", "Build #3", "Build #2"]);
-    expect(active.getByRole("link", { name: "Build #2" })).toHaveAttribute(
+    ).toEqual(["Compile #4", "Compile #3", "Compile #2"]);
+    expect(active.getByRole("link", { name: "Compile #2" })).toHaveAttribute(
       "href",
       "/builds/execution-2",
     );
@@ -136,7 +136,7 @@ describe("DashboardPage", () => {
     vi.mocked(listQueue).mockResolvedValue([entry(1, "running")]);
     vi.mocked(listBuilds).mockResolvedValue([
       build(1, "running"),
-      build(2, "failed", { queued_at: "2026-05-02T00:00:00Z" }),
+      build(2, "failed", { job_name: null, queued_at: "2026-05-02T00:00:00Z" }),
       build(3, "failed", { started_at: "2026-05-03T00:00:00Z" }),
       build(4, "failed", {
         finished_at: "2026-05-04T00:00:00Z",
@@ -153,7 +153,7 @@ describe("DashboardPage", () => {
     const rows = failures.getAllByRole("listitem");
     expect(rows).toHaveLength(3);
     expect(
-      within(rows[0]).getByRole("link", { name: "Build executio" }),
+      within(rows[0]).getByRole("link", { name: "Compile executio" }),
     ).toHaveAttribute("href", "/builds/execution-4");
     expect(
       within(rows[0]).getByRole("link", { name: "Platform" }),
@@ -161,15 +161,15 @@ describe("DashboardPage", () => {
     expect(
       within(rows[0]).getByRole("link", { name: "Compile" }),
     ).toHaveAttribute("href", "/jobs/compile-id");
-    expect(within(rows[1]).getByText("Build #3")).toBeTruthy();
+    expect(within(rows[1]).getByText("Compile #3")).toBeTruthy();
     expect(within(rows[2]).getByText("Build #2")).toBeTruthy();
     const activity = region("Other recent activity");
     await waitFor(() =>
       expect(activity.getAllByRole("listitem")).toHaveLength(4),
     );
-    expect(activity.queryByText("Build #1")).toBeNull();
-    expect(activity.getByText("Build #5")).toBeTruthy();
-    expect(activity.getByText("Build #6")).toBeTruthy();
+    expect(activity.queryByText("Compile #1")).toBeNull();
+    expect(activity.getByText("Compile #5")).toBeTruthy();
+    expect(activity.getByText("Compile #6")).toBeTruthy();
     expect(
       activity.getByRole("link", { name: "Browse builds" }),
     ).toHaveAttribute("href", "/builds?limit=24&offset=0");
@@ -233,7 +233,7 @@ describe("DashboardPage", () => {
   it("keeps last known history on transient errors but suppresses it on authorization loss", async () => {
     vi.mocked(listBuilds).mockResolvedValue([build(7, "failed")]);
     const client = renderPage();
-    await screen.findByText("Build #7");
+    await screen.findByText("Compile #7");
     const refresh = () =>
       act(async () => {
         await client.invalidateQueries({
@@ -243,25 +243,25 @@ describe("DashboardPage", () => {
     vi.mocked(listBuilds).mockRejectedValue(new Error("offline"));
     await refresh();
     expect(await screen.findByText(/Last known results/)).toBeTruthy();
-    expect(screen.getByText("Build #7")).toBeTruthy();
+    expect(screen.getByText("Compile #7")).toBeTruthy();
     vi.mocked(listBuilds).mockRejectedValue(new APIError(403, "forbidden"));
     await refresh();
     expect(
       await screen.findByText("Access to recent builds is unavailable."),
     ).toBeTruthy();
-    expect(screen.queryByText("Build #7")).toBeNull();
+    expect(screen.queryByText("Compile #7")).toBeNull();
     expect(screen.getByRole("link", { name: "0 Running" })).toBeTruthy();
     vi.mocked(listBuilds).mockRejectedValue(new APIError(500, "unavailable"));
     await refresh();
     expect(
       await screen.findByText(/^Unable to refresh recent builds/),
     ).toBeTruthy();
-    expect(screen.queryByText("Build #7")).toBeNull();
+    expect(screen.queryByText("Compile #7")).toBeNull();
     expect(screen.queryByText(/Last known results/)).toBeNull();
 
     vi.mocked(listBuilds).mockResolvedValue([build(8, "failed")]);
     await refresh();
-    expect(await screen.findByText("Build #8")).toBeTruthy();
-    expect(screen.queryByText("Build #7")).toBeNull();
+    expect(await screen.findByText("Compile #8")).toBeTruthy();
+    expect(screen.queryByText("Compile #7")).toBeNull();
   });
 });

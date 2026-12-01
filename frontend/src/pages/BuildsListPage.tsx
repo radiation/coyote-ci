@@ -41,6 +41,14 @@ function compactTriggerMetadata(build: Build): string {
   return parts.join(" • ");
 }
 
+function ProjectLink({ build }: { build: Build }) {
+  return (
+    <Link to={`/projects/${build.project_id}`}>
+      {build.project_name?.trim() || build.project_slug?.trim() || "Project"}
+    </Link>
+  );
+}
+
 export function BuildsListPage() {
   const [searchParams, setSearchParams] = useSearchParams();
   const history = readBuildHistory(searchParams);
@@ -172,24 +180,13 @@ export function BuildsListPage() {
                   <BuildIdentityLink
                     id={b.id}
                     number={b.build_number}
+                    jobName={b.job_name}
                     search={detailSearch}
                   />
                   <StatusBadge status={b.status} />
                 </div>
                 <div className="subtle-text">
-                  <Link to={`/projects/${b.project_id}`}>
-                    {b.project_name?.trim() ||
-                      b.project_slug?.trim() ||
-                      b.project_id}
-                  </Link>
-                  {" · "}
-                  {b.job_id ? (
-                    <Link to={`/jobs/${b.job_id}`}>
-                      {b.job_name?.trim() || b.job_id}
-                    </Link>
-                  ) : (
-                    b.job_name?.trim() || "No linked job"
-                  )}
+                  <ProjectLink build={b} />
                 </div>
                 <div className="activity-list-detail-grid subtle-text">
                   <span>Created {formatTime(b.created_at)}</span>
@@ -207,6 +204,16 @@ export function BuildsListPage() {
                 </div>
                 <details>
                   <summary>Execution details</summary>
+                  <div>
+                    Build ID: {b.id} · Project ID: {b.project_id} ·{" "}
+                    {b.job_id ? (
+                      <>
+                        Job ID: <Link to={`/jobs/${b.job_id}`}>{b.job_id}</Link>
+                      </>
+                    ) : (
+                      "No linked job"
+                    )}
+                  </div>
                   <div>
                     Priority {b.priority} · Step index {b.current_step_index} ·
                     Queued {formatTime(b.queued_at)}
