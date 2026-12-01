@@ -118,11 +118,14 @@ check-go-version:
 	@set -e; \
 	mod_go=$$(awk '/^go / {print $$2; exit}' backend/go.mod); \
 	pipeline_image=$$(awk '/^  image: golang:/ {sub("  image: golang:", "", $$0); print $$0; exit}' .coyote/pipeline.yml); \
-	workspace_go=$$(awk '/^go / {print $$2; exit}' go.work); \
 	dockerfile_default=$$(grep '^ARG GO_VERSION=' backend/Dockerfile | head -1 | cut -d= -f2); \
 	if [ -z "$$dockerfile_default" ]; then echo "ERROR: backend/Dockerfile must have ARG GO_VERSION=<version>" >&2; exit 1; fi; \
-	if [ "$$mod_go" != "$$workspace_go" ] || [ "$$mod_go" != "$$pipeline_image" ] || [ "$$mod_go" != "$$dockerfile_default" ]; then \
-		echo "Go version mismatch: backend/go.mod=$$mod_go go.work=$$workspace_go pipeline=$$pipeline_image Dockerfile=$$dockerfile_default" >&2; exit 1; \
+	if [ "$$mod_go" != "$$pipeline_image" ] || [ "$$mod_go" != "$$dockerfile_default" ]; then \
+		echo "Go version mismatch: backend/go.mod=$$mod_go pipeline=$$pipeline_image Dockerfile=$$dockerfile_default" >&2; exit 1; \
+	fi; \
+	if [ -f go.work ]; then \
+		workspace_go=$$(awk '/^go / {print $$2; exit}' go.work); \
+		if [ "$$mod_go" != "$$workspace_go" ]; then echo "Go version mismatch: backend/go.mod=$$mod_go go.work=$$workspace_go" >&2; exit 1; fi; \
 	fi; \
 	echo "Go version consistency check passed ($$mod_go)"
 

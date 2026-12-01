@@ -30,7 +30,6 @@ jobs:
           filters: |
             backend:
               - 'backend/**'
-              - 'go.work'
               - '.coyote/pipeline.yml'
               - 'docker-compose.yml'
               - 'Makefile'

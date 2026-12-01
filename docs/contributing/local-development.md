@@ -46,14 +46,16 @@ For host tools install Make, Go matching the `go` directive in [backend/go.mod](
 (cd frontend && npm ci)
 make install-hooks check-go-version
 make backend-format-check backend-lint backend-test
-go build ./backend/...
+(cd backend && go build ./...)
 make frontend-lint frontend-test frontend-build
 make pre-push-check
 ```
 
-The final gate also verifies generated Swagger docs. Use `npm --prefix frontend run test:coverage` for frontend coverage; CI checks [patch coverage](../../codecov.yml). For a Go upgrade, align the workspace directive, Dockerfile default and Coyote pipeline Go image with the module. No private version override is needed.
+The final gate also verifies generated Swagger docs. Use `npm --prefix frontend run test:coverage` for frontend coverage; CI checks [patch coverage](../../codecov.yml). For a Go upgrade, align the Dockerfile default and Coyote pipeline Go image with the module. No private version override is needed.
 
-To run native processes instead of their Compose counterparts, start only `docker compose up -d db migrate mailpit`. Export `DATABASE_URL=postgres://coyote:coyote@localhost:5432/coyote_ci?sslmode=disable` and a shared writable `ARTIFACT_STORAGE_ROOT` for native server and worker, then run `go run ./backend/cmd/server` and `go run ./backend/cmd/worker` in separate terminals with those settings. The Docker worker needs the local Docker CLI, daemon and a daemon-visible workspace. Run `npm --prefix frontend run dev` in a third terminal; the native Vite proxy defaults to `http://localhost:8080`. Do not run these alongside Compose processes using the same ports or queue.
+Optional: to run Go commands such as `go build ./backend/...` from the repository root, run `go work init ./backend` there once with the module's Go version. Both `go.work` and `go.work.sum` are Git-ignored. Neither CI nor the Make targets require a workspace; when one exists, `make check-go-version` also checks its `go` directive against the module.
+
+To run native processes instead of their Compose counterparts, start only `docker compose up -d db migrate mailpit`. Export `DATABASE_URL=postgres://coyote:coyote@localhost:5432/coyote_ci?sslmode=disable` and a shared writable `ARTIFACT_STORAGE_ROOT` for native server and worker, then run `go run ./cmd/server` and `go run ./cmd/worker` from `backend/` in separate terminals with those settings. The Docker worker needs the local Docker CLI, daemon and a daemon-visible workspace. Run `npm --prefix frontend run dev` from the repository root in a third terminal; the native Vite proxy defaults to `http://localhost:8080`. Do not run these alongside Compose processes using the same ports or queue.
 
 ## Stop and troubleshoot
 
