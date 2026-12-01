@@ -137,14 +137,13 @@ func TestComposeMCPServicesAreOptionalAndLoopbackBound(t *testing.T) {
 			t.Fatalf("read %s: %v", composeFile, err)
 		}
 		compose := string(contents)
-		for _, expected := range []string{
-			"  mcp:",
-			"target: source-runtime-mcp",
-			"profiles: [\"mcp\"]",
-			"MCP_ALLOW_DISABLED_AUTH: \"false\"",
-			"AUTH_MODE: ${MCP_AUTH_MODE:-header}",
-			"http://127.0.0.1:8081/readyz",
-		} {
+		expectations := []string{"  mcp:", "profiles: [\"mcp\"]"}
+		if composeFile == "docker-compose.yml" {
+			expectations = append(expectations, "target: source-runtime-mcp", `MCP_ALLOW_DISABLED_AUTH: "false"`, "AUTH_MODE: ${MCP_AUTH_MODE:-header}", "http://127.0.0.1:8081/readyz")
+		} else {
+			expectations = append(expectations, "image: ${COYOTE_MCP_IMAGE:", "MCP_ALLOW_DISABLED_AUTH: 'false'", "AUTH_MODE: header")
+		}
+		for _, expected := range expectations {
 			if !strings.Contains(compose, expected) {
 				t.Fatalf("%s MCP service is missing %q", composeFile, expected)
 			}

@@ -16,6 +16,25 @@ import (
 	"time"
 )
 
+func TestWaitForDatabase(t *testing.T) {
+	attempts := 0
+	err := waitForDatabase(context.Background(), func(context.Context) error {
+		attempts++
+		if attempts == 1 {
+			return fmt.Errorf("not ready")
+		}
+		return nil
+	}, 0)
+	if err != nil || attempts != 2 {
+		t.Fatalf("attempts=%d err=%v", attempts, err)
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	if waitErr := waitForDatabase(ctx, func(context.Context) error { return ctx.Err() }, time.Hour); waitErr == nil {
+		t.Fatal("expected cancellation")
+	}
+}
+
 func TestPolicy(t *testing.T) {
 	for _, test := range []struct {
 		name                           string
@@ -59,7 +78,7 @@ func TestRunValidation(t *testing.T) {
 	t.Setenv("DATABASE_URL_FILE", "")
 	t.Setenv("MIGRATION_SCHEMA_TARGET", "")
 	t.Setenv("MIGRATION_GUARD_UPGRADE", "")
-	for _, args := range [][]string{{"redo"}, {"up", "down"}, {"-timeout=0s"}, {"-bad"}, {"up"}} {
+	for _, args := range [][]string{{"redo"}, {"up", "down"}, {"-timeout=0s"}, {"-connect-wait=-1s"}, {"-bad"}, {"up"}} {
 		if err := run(context.Background(), args, &bytes.Buffer{}); err == nil {
 			t.Fatalf("expected validation failure for %v", args)
 		}
@@ -230,7 +249,7 @@ func TestRunPostgresCredentials(t *testing.T) {
 	t.Setenv("MIGRATION_SCHEMA_TARGET", "1")
 	t.Setenv("MIGRATION_ONLINE_APPROVED", "false")
 	t.Setenv("MIGRATION_MAINTENANCE_ACKNOWLEDGED", "false")
-	if runErr := run(context.Background(), []string{"-dir=" + directory}, io.Discard); runErr != nil {
+	if runErr := run(context.Background(), []string{"-dir=" + directory, "-connect-wait=2s"}, io.Discard); runErr != nil {
 		t.Fatal(runErr)
 	}
 	var publicOnly bool
@@ -255,7 +274,7 @@ func TestRunPostgresCredentials(t *testing.T) {
 	t.Setenv("DATABASE_URL_FILE", "")
 	t.Setenv("DATABASE_URL", "postgres://postgres:do-not-print@127.0.0.1:1/postgres")
 	t.Setenv("MIGRATION_GUARD_UPGRADE", "false")
-	if runErr := run(context.Background(), []string{"-dir=" + directory, "-timeout=100ms"}, io.Discard); runErr == nil || strings.Contains(runErr.Error(), "do-not-print") {
+	if runErr := run(context.Background(), []string{"-dir=" + directory, "-connect-wait=50ms", "-timeout=100ms"}, io.Discard); runErr == nil || !strings.Contains(runErr.Error(), "waiting for database connection") || strings.Contains(runErr.Error(), "do-not-print") {
 		t.Fatalf("unsafe database error: %v", runErr)
 	}
 }

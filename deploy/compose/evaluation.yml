@@ -1,0 +1,5 @@
+services:
+  server:
+    environment:
+      AUTH_MODE: disabled
+    secrets: !override [database_url, push_event]

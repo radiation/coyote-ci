@@ -8,6 +8,8 @@ import (
 	"context"
 	"errors"
 	"io"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -18,6 +20,7 @@ import (
 	steprunner "github.com/radiation/coyote-ci/backend/internal/runner"
 	versiontagsvc "github.com/radiation/coyote-ci/backend/internal/service/versiontag"
 	"github.com/radiation/coyote-ci/backend/internal/source"
+	"github.com/radiation/coyote-ci/backend/internal/workspace"
 )
 
 type fakeBuildVersionTagger struct {
@@ -61,6 +64,48 @@ func TestGeneratedArtifactVersionConflictHelper(t *testing.T) {
 	nonConflict := errors.New("generated channel tagging failed for artifact path=\"dist/app\": version tag already exists for target")
 	if isGeneratedArtifactVersionConflict(nonConflict) {
 		t.Fatal("expected non-version conflict text to be ignored")
+	}
+}
+
+type predecessorRevisionLookup struct {
+	repository.WorkspaceRevisionRepository
+	revision domain.WorkspaceRevision
+}
+
+func (lookup predecessorRevisionLookup) GetPublishedByBuildNode(_ context.Context, buildID, nodeID string) (domain.WorkspaceRevision, error) {
+	if buildID != "build-1" || nodeID != "producer" {
+		return domain.WorkspaceRevision{}, errors.New("unexpected predecessor")
+	}
+	return lookup.revision, nil
+}
+
+func TestBuildService_RestorePredecessorAfterWorkerRecreation(t *testing.T) {
+	const proof = "from the published producer\n"
+	store := workspace.NewFilesystemWorkspaceRevisionStore(t.TempDir())
+	producer := t.TempDir()
+	if writeErr := os.WriteFile(filepath.Join(producer, "proof"), []byte(proof), 0o600); writeErr != nil {
+		t.Fatal(writeErr)
+	}
+	publication, err := store.Publish(context.Background(), "revision-1", producer)
+	if err != nil {
+		t.Fatal(err)
+	}
+	lookup := predecessorRevisionLookup{revision: domain.WorkspaceRevision{ContentDigest: &publication.ContentDigest, StorageKey: &publication.StorageKey, StorageProvider: &publication.StorageProvider, SizeBytes: publication.SizeBytes}}
+	for _, setup := range []string{"constructor", "reset-root"} {
+		t.Run(setup, func(t *testing.T) {
+			svc := NewBuildServiceFromConfig(&fakeBuildRepository{}, &fakeRunner{}, &fakeLogSink{}, BuildServiceConfig{ExecutionWorkspace: t.TempDir(), WorkspaceRevisionRepo: lookup, WorkspaceRevisionStore: store})
+			if setup == "reset-root" {
+				svc.SetExecutionWorkspaceRoot(t.TempDir())
+			}
+			materialized, restoreErr := svc.workspaceMaterializer.Materialize(context.Background(), source.MaterializeWorkspaceRequest{BuildID: "build-1", NodeID: "consumer", Input: domain.WorkspaceInputPlan{Mode: domain.WorkspaceInputModePredecessor, ProducerNodeID: "producer"}})
+			if restoreErr != nil {
+				t.Fatal(restoreErr)
+			}
+			got, readErr := os.ReadFile(filepath.Join(materialized.Path, "proof"))
+			if readErr != nil || string(got) != proof {
+				t.Fatalf("restored proof = %q, err = %v", got, readErr)
+			}
+		})
 	}
 }
 

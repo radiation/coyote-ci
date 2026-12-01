@@ -147,7 +147,7 @@ func NewBuildServiceFromConfig(buildRepo repository.BuildRepository, stepRunner 
 	svc.defaultExecutionImage = strings.TrimSpace(cfg.DefaultImage)
 	svc.executionWorkspaceRoot = buildNormalizeWorkspaceRoot(cfg.ExecutionWorkspace)
 	if svc.executionWorkspaceRoot != "" {
-		svc.workspaceMaterializer = source.NewHostWorkspaceMaterializer(svc.executionWorkspaceRoot)
+		svc.workspaceMaterializer = source.NewHostWorkspaceMaterializerWithRevisionStore(svc.executionWorkspaceRoot, svc.workspaceRevisionRepo, svc.workspaceRevisionStore)
 	}
 	svc.versionTagger = cfg.VersionTagger
 	svc.buildNotifier = cfg.BuildNotifier
@@ -208,7 +208,7 @@ func (s *BuildService) SetRepositoryAwareCheckoutResolver(resolver *RepositoryAw
 func (s *BuildService) SetExecutionWorkspaceRoot(root string) {
 	s.executionWorkspaceRoot = buildNormalizeWorkspaceRoot(root)
 	if s.executionWorkspaceRoot != "" {
-		s.workspaceMaterializer = source.NewHostWorkspaceMaterializer(s.executionWorkspaceRoot)
+		s.workspaceMaterializer = source.NewHostWorkspaceMaterializerWithRevisionStore(s.executionWorkspaceRoot, s.workspaceRevisionRepo, s.workspaceRevisionStore)
 	} else {
 		s.workspaceMaterializer = nil
 	}
