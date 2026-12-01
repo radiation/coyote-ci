@@ -104,6 +104,13 @@ describe("Layout", () => {
     });
 
     expect(toggle).toBeTruthy();
+    const home = screen.getByRole("link", { name: "Coyote CI home" });
+    expect(home).toHaveAttribute("href", "/");
+    expect(home).toHaveTextContent(/^oyote CI$/);
+    expect(home.querySelector('img[alt=""]')).toHaveAttribute(
+      "src",
+      "/coyote-monogram.svg",
+    );
     await waitFor(() => {
       expect(screen.getByRole("link", { name: "Artifacts" })).toHaveClass(
         "is-active",
@@ -229,7 +236,12 @@ describe("Layout", () => {
     expect(screen.getAllByRole("navigation")).toHaveLength(1);
     expect(screen.queryByRole("link", { name: "All jobs" })).toBeNull();
 
-    fireEvent.click(screen.getByRole("button", { name: "Sign in" }));
+    const signIn = screen.getByRole("button", { name: "Sign in" });
+    expect(signIn.querySelector('img[alt=""]')).toHaveAttribute(
+      "src",
+      "/coyote-emblem.svg",
+    );
+    fireEvent.click(signIn);
     expect(navigate).toHaveBeenCalledWith("/auth/login");
   });
 

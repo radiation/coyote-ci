@@ -164,28 +164,32 @@ export function UsersPage() {
       )}
 
       {users && users.length > 0 && (
-        <table className="table">
-          <thead>
-            <tr>
-              <th>Email</th>
-              <th>Display Name</th>
-              <th>Global Role</th>
-              <th>Updated</th>
-              <th>Actions</th>
-            </tr>
-          </thead>
-          <tbody>
-            {users.map((user) => (
-              <UserRow
-                key={user.id}
-                user={user}
-                onSave={(input) => updateMutation.mutate({ user, input })}
-                onDelete={() => deleteMutation.mutate(user.id)}
-                disabled={updateMutation.isPending || deleteMutation.isPending}
-              />
-            ))}
-          </tbody>
-        </table>
+        <div className="users-table-scroll">
+          <table className="table" aria-label="User accounts">
+            <thead>
+              <tr>
+                <th>Email</th>
+                <th>Display Name</th>
+                <th>Global Role</th>
+                <th>Updated</th>
+                <th>Actions</th>
+              </tr>
+            </thead>
+            <tbody>
+              {users.map((user) => (
+                <UserRow
+                  key={user.id}
+                  user={user}
+                  onSave={(input) => updateMutation.mutate({ user, input })}
+                  onDelete={() => deleteMutation.mutate(user.id)}
+                  disabled={
+                    updateMutation.isPending || deleteMutation.isPending
+                  }
+                />
+              ))}
+            </tbody>
+          </table>
+        </div>
       )}
     </>
   );

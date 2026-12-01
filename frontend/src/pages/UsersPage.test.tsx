@@ -72,6 +72,7 @@ describe("UsersPage", () => {
 
     await waitFor(() => {
       expect(screen.getByText("Users")).toBeTruthy();
+      expect(screen.getByRole("table", { name: "User accounts" })).toBeTruthy();
       expect(screen.getByDisplayValue("admin@example.com")).toBeTruthy();
       expect(screen.getByDisplayValue("Admin")).toBeTruthy();
     });

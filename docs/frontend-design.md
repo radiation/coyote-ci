@@ -26,4 +26,8 @@ Use `--color-brand` for decoration, not link text. Use `--color-link` and `--col
 
 Check at 375 px and at desktop width in both themes. Aim for at least 4.5:1 for normal text and 3:1 for focus and control boundaries. Preserve named regions, keyboard order, visible focus, and current-link semantics. Distinguish loading, empty, stale, and denied states with text, not color alone.
 
-Keep the text wordmark in the header. The inline-flex `.logo` can accept the final compact C monogram beside the name; avoid a duplicate accessible name. The front-facing emblem is reserved for occasional standalone use. Do not generate substitutes, use an emoji, or add a background watermark before approved assets arrive.
+The approved boards are in `docs/design/references/`. Use `frontend/public/coyote-monogram.svg` for the first C of the header wordmark and for the SVG favicon. Pair the 26 px mark directly with `oyote CI`, with no inter-item gap. Keep the existing header padding, pale blue light header and high-contrast theme text. For an icon alone, use the same square SVG at 16, 24 or 32 px; its transparent eye and background work in either theme. Do not recolor the text to match the decorative blue.
+
+Reserve `frontend/public/coyote-emblem.svg` for sign-in: the 24 px emblem sits inside the anonymous Sign in action with normal button spacing. Its blue crown, ecru muzzle and open ears work on both backgrounds. No watermark is used today. Any future decorative watermark belongs in an otherwise empty welcome area at very low opacity, never behind controls, logs or tables.
+
+Keep explicit square image dimensions to reserve space. The home link is named `Coyote CI home`; both images use empty alt text because the controls already have accessible names. Keep the full wordmark and visible focus at mobile widths. Check at 375, 768 and 1366 px in both themes.

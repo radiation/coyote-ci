@@ -77,8 +77,9 @@ export function Layout() {
     <div className="app">
       <header className="header">
         <div className="header-row">
-          <NavLink to="/" className="logo">
-            Coyote CI
+          <NavLink to="/" className="logo" aria-label="Coyote CI home">
+            <img src="/coyote-monogram.svg" width="26" height="26" alt="" />
+            <span>oyote CI</span>
           </NavLink>
           <div className="header-actions">
             {authStatus === "authenticated" && displayName && (
@@ -101,6 +102,7 @@ export function Layout() {
                 className="header-secondary-button"
                 onClick={login}
               >
+                <img src="/coyote-emblem.svg" width="24" height="24" alt="" />
                 Sign in
               </button>
             )}
