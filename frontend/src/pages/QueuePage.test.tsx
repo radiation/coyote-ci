@@ -171,7 +171,6 @@ describe("QueuePage", () => {
     mockedListBuilds.mockResolvedValue([
       {
         id: "build-failed-1",
-        build_number: 11,
         attempt_number: 1,
         project_id: "project-1",
         project_name: "Platform",
@@ -249,7 +248,7 @@ describe("QueuePage", () => {
 
     renderPage(["/queue?project_id=project-1"]);
 
-    await screen.findByRole("link", { name: "Build #13" });
+    await screen.findByRole("link", { name: "release #13" });
     expect(mockedListQueue).toHaveBeenCalledWith({
       project_id: "project-1",
     });
@@ -257,23 +256,21 @@ describe("QueuePage", () => {
       project_id: "project-1",
       limit: 24,
     });
-    expect(screen.getByRole("link", { name: "Build #13" })).toHaveAttribute(
+    expect(screen.getByRole("link", { name: "release #13" })).toHaveAttribute(
       "href",
       "/builds/build-running-1",
     );
-    expect(screen.getByRole("link", { name: "Build #12" })).toHaveAttribute(
-      "href",
-      "/builds/build-1",
-    );
-    expect(screen.getByRole("link", { name: "Build #11" })).toHaveAttribute(
-      "href",
-      "/builds/build-failed-1",
-    );
-    expect(screen.getByRole("link", { name: "Build #14" })).toHaveAttribute(
+    expect(
+      screen.getByRole("link", { name: "backend-ci #12" }),
+    ).toHaveAttribute("href", "/builds/build-1");
+    expect(
+      screen.getByRole("link", { name: "deploy build-fa" }),
+    ).toHaveAttribute("href", "/builds/build-failed-1");
+    expect(screen.getByRole("link", { name: "package #14" })).toHaveAttribute(
       "href",
       "/builds/build-canceled-1",
     );
-    expect(screen.getByRole("link", { name: "Build #10" })).toHaveAttribute(
+    expect(screen.getByRole("link", { name: "test #10" })).toHaveAttribute(
       "href",
       "/builds/build-success-1",
     );
@@ -296,10 +293,10 @@ describe("QueuePage", () => {
     expect(terminalSection).toBeTruthy();
     expect(
       within(terminalSection as HTMLElement)
-        .getAllByRole("link", { name: /^Build #/ })
+        .getAllByRole("link", { name: / #\d+$/ })
         .map((link) => link.textContent),
-    ).toEqual(["Build #14", "Build #10"]);
-    expect(screen.queryByRole("link", { name: "Build #9" })).toBeNull();
+    ).toEqual(["package #14", "test #10"]);
+    expect(screen.queryByRole("link", { name: "queued-again #9" })).toBeNull();
     expect(screen.getByText(/From up to 24 recent builds/)).toBeVisible();
     expect(
       screen.getByRole("link", { name: "View build history" }),
@@ -337,11 +334,11 @@ describe("QueuePage", () => {
     fireEvent.click(cancelButton);
 
     await waitFor(() => {
-      expect(confirmSpy).toHaveBeenCalledWith("Cancel Build #12?");
+      expect(confirmSpy).toHaveBeenCalledWith("Cancel backend-ci #12?");
       expect(mockedCancelBuild).toHaveBeenCalledWith("build-1");
     });
 
-    await screen.findByText("Build #12 canceled.");
+    await screen.findByText("backend-ci #12 canceled.");
     expect(screen.getByRole("heading", { name: "Active work" })).toHaveFocus();
     expect(screen.queryByRole("button", { name: "Cancel" })).toBeNull();
     expect(mockedCancelBuild).toHaveBeenCalledTimes(1);

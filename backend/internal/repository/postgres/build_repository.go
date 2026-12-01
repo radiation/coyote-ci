@@ -432,17 +432,17 @@ func (r *BuildRepository) ListSCMTerminalBuilds(ctx context.Context, since, befo
 func (r *BuildRepository) ListPaged(ctx context.Context, params repository.ListParams) (builds []domain.Build, err error) {
 	limit, offset := clampPageParams(params)
 	query := `
-		SELECT ` + buildListColumns + `
-		FROM builds
+		SELECT ` + qualifyColumns("b", buildListColumns) + `, j.name
+		FROM builds b LEFT JOIN jobs j ON j.id = b.job_id AND j.project_id::text = b.project_id
 	`
 	args := make([]any, 0, 3)
 	if strings.TrimSpace(params.ProjectID) != "" {
 		query += `
-		WHERE project_id = $1`
+		WHERE b.project_id = $1`
 		args = append(args, params.ProjectID)
 	}
 	query += `
-		ORDER BY created_at DESC`
+		ORDER BY b.created_at DESC`
 	args = append(args, limit, offset)
 	query += fmt.Sprintf("\n\t\tLIMIT $%d OFFSET $%d", len(args)-1, len(args))
 
@@ -458,10 +458,12 @@ func (r *BuildRepository) ListPaged(ctx context.Context, params repository.ListP
 
 	builds = make([]domain.Build, 0)
 	for rows.Next() {
-		build, err := scanBuildList(rows)
+		var jobName *string
+		build, err := scanBuildList(rows, &jobName)
 		if err != nil {
 			return nil, err
 		}
+		build.JobName = jobName
 		builds = append(builds, build)
 	}
 

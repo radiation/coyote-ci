@@ -832,10 +832,9 @@ describe("ProjectDetailPage", () => {
       await advance(FAST_POLL_INTERVAL);
       expect(mockedListBuilds).toHaveBeenCalledTimes(4);
       await advance(SLOW_POLL_INTERVAL - FAST_POLL_INTERVAL);
-      expect(screen.getByRole("link", { name: "Build #22" })).toHaveAttribute(
-        "href",
-        "/builds/new",
-      );
+      expect(
+        screen.getByRole("link", { name: "release-history #22" }),
+      ).toHaveAttribute("href", "/builds/new");
       expect(
         mockedListBuilds.mock.calls.map(([params]) => params?.offset),
       ).toEqual([0, 20, 0, 20, 0, 20]);
@@ -863,18 +862,21 @@ describe("ProjectDetailPage", () => {
     renderPage("authenticated", "/projects/project-1?view=builds");
     fireEvent.click(await screen.findByRole("button", { name: "Load more" }));
     expect(await screen.findByRole("alert")).toHaveTextContent("offline");
-    expect(screen.getByRole("link", { name: "Build #1" })).toHaveAttribute(
-      "href",
-      "/builds/b-0",
-    );
+    expect(
+      screen.getByRole("link", { name: "release-history #1" }),
+    ).toHaveAttribute("href", "/builds/b-0");
     fireEvent.click(screen.getByRole("button", { name: "Load more" }));
-    expect(await screen.findByRole("link", { name: "Build #21" })).toBeTruthy();
+    expect(
+      await screen.findByRole("link", { name: "backend-ci #21" }),
+    ).toBeTruthy();
     expect(screen.getByRole("link", { name: "backend-ci" })).toHaveAttribute(
       "href",
       "/jobs/job-1",
     );
-    expect(screen.getAllByRole("link", { name: "Build #20" })).toHaveLength(1);
-    expect(screen.queryByText("Build #22")).toBeNull();
+    expect(
+      screen.getAllByRole("link", { name: "release-history #20" }),
+    ).toHaveLength(1);
+    expect(screen.queryByText("release-history #22")).toBeNull();
     expect(screen.queryByRole("button", { name: "Load more" })).toBeNull();
     expect(mockedListBuilds.mock.calls).toEqual(
       [0, 20, 20].map((offset) => [

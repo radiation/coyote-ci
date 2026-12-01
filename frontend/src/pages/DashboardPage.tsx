@@ -65,7 +65,11 @@ function ExecutionList({ rows }: { rows: (Build | QueueEntry)[] }) {
           <li key={id} className="activity-list-item">
             <div className="activity-list-main">
               <div className="overview-identity">
-                <BuildIdentityLink id={id} number={row.build_number} />
+                <BuildIdentityLink
+                  id={id}
+                  number={row.build_number}
+                  jobName={row.job_name}
+                />
                 <StatusBadge status={row.status} />
               </div>
               <div className="subtle-text">

@@ -1,5 +1,13 @@
 import type { BuildStatus } from "../types/build";
 
+export function formatBuildIdentity(
+  id: string,
+  number?: number | null,
+  jobName?: string | null,
+): string {
+  return `${jobName?.trim() || "Build"} ${number != null ? `#${number}` : id.slice(0, 8)}`;
+}
+
 export const FAST_POLL_INTERVAL = 3000;
 export const SLOW_POLL_INTERVAL = 15000;
 

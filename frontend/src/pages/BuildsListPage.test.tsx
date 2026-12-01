@@ -72,6 +72,7 @@ describe("BuildsListPage", () => {
         id: "aaaa-bbbb-cccc-dddd",
         build_number: 123,
         job_id: "job-1",
+        job_name: "Backend CI",
         attempt_number: 1,
         priority: 5,
         project_id: "project-1",
@@ -114,11 +115,14 @@ describe("BuildsListPage", () => {
       },
     ]);
     renderPage(["/builds?project_id=project-1&limit=10&offset=20"]);
-    const identity = await screen.findByRole("link", { name: "Build #123" });
+    const identity = await screen.findByRole("link", {
+      name: "Backend CI #123",
+    });
     expect(new URL((identity as HTMLAnchorElement).href).pathname).toBe(
       "/builds/aaaa-bbbb-cccc-dddd",
     );
     expect(screen.getByRole("link", { name: "Build eeee-fff" })).toBeVisible();
+    fireEvent.click(screen.getAllByText("Execution details")[0]);
     expect(screen.getByRole("link", { name: "job-1" })).toHaveAttribute(
       "href",
       "/jobs/job-1",
@@ -145,6 +149,60 @@ describe("BuildsListPage", () => {
     );
     expect(mockedListBuilds).toHaveBeenCalledTimes(1);
     expect(mockedListProjects).toHaveBeenCalledTimes(1);
+  });
+
+  it("uses long job names and falls back without substituting a pipeline name", async () => {
+    const name = "ReleaseVerification".repeat(8);
+    const base = {
+      id: "legacy-build",
+      project_id: "project-1",
+      project_slug: "platform",
+      job_name: name,
+      priority: 5,
+      attempt_number: 1,
+      current_step_index: 0,
+      created_at: "2026-03-24T11:00:00+02:00",
+      queued_at: null,
+      started_at: "2026-03-24T11:00:00+02:00",
+      finished_at: null,
+      error_message: null,
+      application_version: null,
+    };
+    mockedListBuilds.mockResolvedValue([
+      { ...base, status: "running" },
+      {
+        ...base,
+        id: "done",
+        build_number: 33,
+        finished_at: "2026-03-24T09:00:10Z",
+        status: "success",
+      },
+      {
+        ...base,
+        id: "queued",
+        build_number: 32,
+        started_at: null,
+        status: "queued",
+      },
+      {
+        ...base,
+        id: "canceled",
+        build_number: 31,
+        job_name: null,
+        pipeline_name: "Not a job",
+        started_at: null,
+        finished_at: "2026-03-24T09:01:00Z",
+        status: "canceled",
+      },
+    ]);
+    renderPage();
+    expect(
+      await screen.findByRole("link", { name: `${name} #33` }),
+    ).toBeVisible();
+    expect(
+      screen.getByRole("link", { name: `${name} legacy-b` }),
+    ).toBeVisible();
+    expect(screen.getByRole("link", { name: "Build #31" })).toBeVisible();
   });
 
   it("forwards the project filter from the query string", async () => {

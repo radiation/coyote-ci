@@ -144,6 +144,7 @@ export function BuildActivityPanel({
                       <BuildIdentityLink
                         id={entry.build_id}
                         number={entry.build_number}
+                        jobName={entry.job_name}
                       />
                       <StatusBadge status={entry.status} />
                     </div>
@@ -170,6 +171,7 @@ export function BuildActivityPanel({
                     <BuildIdentityLink
                       id={build.id}
                       number={build.build_number}
+                      jobName={build.job_name}
                     />
                     <StatusBadge status={build.status} />
                   </div>
