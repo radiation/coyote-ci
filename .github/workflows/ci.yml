@@ -30,6 +30,8 @@ jobs:
           filters: |
             backend:
               - 'backend/**'
+              - '.coyote/pipeline.yml'
+              - 'docker-compose.yml'
               - 'Makefile'
               - 'codecov.yml'
               - '.github/workflows/ci.yml'
@@ -68,6 +70,10 @@ jobs:
         with:
           go-version-file: backend/go.mod
           cache-dependency-path: backend/go.sum
+
+      - name: Check tracked Go versions
+        working-directory: .
+        run: make check-go-version
 
       - name: Install swag CLI
         run: go install github.com/swaggo/swag/cmd/swag@v1.16.4

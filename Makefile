@@ -116,17 +116,18 @@ pre-push-check: backend-lint backend-test frontend-lint frontend-test frontend-b
 check-go-version:
 	@echo "Checking Go version consistency (source of truth: backend/go.mod)..."
 	@set -e; \
-	go_version=$$(grep '^GO_VERSION=' .env | cut -d= -f2); \
 	mod_go=$$(awk '/^go / {print $$2; exit}' backend/go.mod); \
 	pipeline_image=$$(awk '/^  image: golang:/ {sub("  image: golang:", "", $$0); print $$0; exit}' .coyote/pipeline.yml); \
-	if [ -z "$$go_version" ]; then echo "ERROR: GO_VERSION is missing in .env" >&2; exit 1; fi; \
-	if [ "$$mod_go" != "$$go_version" ]; then echo "ERROR: backend/go.mod go version ($$mod_go) does not match .env GO_VERSION ($$go_version)" >&2; exit 1; fi; \
-	if [ "$$pipeline_image" != "$$go_version" ]; then echo "ERROR: .coyote/pipeline.yml golang image ($$pipeline_image) does not match .env GO_VERSION ($$go_version)" >&2; exit 1; fi; \
 	dockerfile_default=$$(grep '^ARG GO_VERSION=' backend/Dockerfile | head -1 | cut -d= -f2); \
 	if [ -z "$$dockerfile_default" ]; then echo "ERROR: backend/Dockerfile must have ARG GO_VERSION=<version>" >&2; exit 1; fi; \
-	if [ "$$dockerfile_default" != "$$go_version" ]; then echo "ERROR: backend/Dockerfile default ($$dockerfile_default) does not match .env GO_VERSION ($$go_version)" >&2; exit 1; fi; \
-	if ! grep -q 'GO_VERSION: $${GO_VERSION}' docker-compose.yml; then echo "ERROR: docker-compose.yml must pass GO_VERSION build args" >&2; exit 1; fi; \
-	echo "Go version consistency check passed (GO_VERSION=$$go_version)"
+	if [ "$$mod_go" != "$$pipeline_image" ] || [ "$$mod_go" != "$$dockerfile_default" ]; then \
+		echo "Go version mismatch: backend/go.mod=$$mod_go pipeline=$$pipeline_image Dockerfile=$$dockerfile_default" >&2; exit 1; \
+	fi; \
+	if [ -f go.work ]; then \
+		workspace_go=$$(awk '/^go / {print $$2; exit}' go.work); \
+		if [ "$$mod_go" != "$$workspace_go" ]; then echo "Go version mismatch: backend/go.mod=$$mod_go go.work=$$workspace_go" >&2; exit 1; fi; \
+	fi; \
+	echo "Go version consistency check passed ($$mod_go)"
 
 install-hooks:
 	git config core.hooksPath .githooks

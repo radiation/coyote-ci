@@ -7,7 +7,7 @@ services:
       POSTGRES_USER: coyote
       POSTGRES_PASSWORD: coyote
     ports:
-      - "5432:5432"
+      - "127.0.0.1:5432:5432"
     volumes:
       - postgres_data:/var/lib/postgresql/data
     healthcheck:
@@ -20,8 +20,6 @@ services:
     build:
       context: ./backend
       target: migrate-runtime
-      args:
-        GO_VERSION: ${GO_VERSION}
     container_name: coyote-ci-migrate
     depends_on:
       db:
@@ -43,8 +41,6 @@ services:
       context: ./backend
       dockerfile: Dockerfile
       target: dev
-      args:
-        GO_VERSION: ${GO_VERSION}
     container_name: coyote-ci-server
     depends_on:
       db:
@@ -92,7 +88,7 @@ services:
       COYOTE_WORKSPACE_HELPER_CAPABILITY_SECRET: kind-workspace-helper-capability
       COYOTE_WORKSPACE_REVISION_STORAGE_ROOT: /var/lib/coyote-workspace-revisions
     ports:
-      - "8080:8080"
+      - "127.0.0.1:8080:8080"
     volumes:
       - ./backend:/app
       - go_mod_cache:/go/pkg/mod
@@ -105,8 +101,7 @@ services:
     build:
       context: ./backend
       dockerfile: Dockerfile
-      args:
-        GO_VERSION: ${GO_VERSION}
+      target: source-runtime-worker
     depends_on:
       db:
         condition: service_healthy
@@ -145,8 +140,6 @@ services:
       context: ./backend
       dockerfile: Dockerfile
       target: source-runtime-mcp
-      args:
-        GO_VERSION: ${GO_VERSION}
     container_name: coyote-ci-mcp
     profiles: ["mcp"]
     depends_on:
@@ -177,8 +170,8 @@ services:
     image: axllent/mailpit
     container_name: coyote-ci-mailpit
     ports:
-      - "1025:1025"
-      - "8025:8025"
+      - "127.0.0.1:1025:1025"
+      - "127.0.0.1:8025:8025"
 
   frontend:
     image: node:26
@@ -187,11 +180,11 @@ services:
     depends_on:
       - server
     ports:
-      - "3000:3000"
+      - "127.0.0.1:3000:3000"
     volumes:
       - ./frontend:/app
       - frontend_node_modules:/app/node_modules
-    command: sh -c "npm install && npm run dev -- --host 0.0.0.0"
+    command: sh -c "npm ci && npm run dev -- --host 0.0.0.0"
     environment:
       VITE_API_BASE: http://server:8080
 

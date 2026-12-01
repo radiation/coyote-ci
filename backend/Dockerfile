@@ -100,6 +100,15 @@ HEALTHCHECK --interval=10s --timeout=3s --start-period=10s --retries=6 CMD ["cur
 
 ENTRYPOINT ["/app/mcp"]
 
+FROM docker:29.3.0-cli@sha256:067c301efe497cd5d174d468b7b3422a485ae4aca8f7ec1ffd4655c9fa383af2 AS docker-cli
+
+FROM runtime-base AS source-runtime-worker
+
+COPY --from=docker-cli /usr/local/bin/docker /usr/local/bin/docker
+COPY --from=source-builder /app/worker /app/worker
+
+ENTRYPOINT ["/app/worker"]
+
 FROM runtime-base AS source-runtime
 
 COPY --from=source-builder /app/server /app/server

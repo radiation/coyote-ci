@@ -215,27 +215,9 @@ Supported artifact blob stores:
 
 Deployment guidance for GCS is in [deploy/docs/gcp-gcs-artifacts.md](deploy/docs/gcp-gcs-artifacts.md).
 
-## Prerequisites
+## Contributing
 
-- Docker + Docker Compose
-- Go 1.27+ (see `backend/go.mod` for exact toolchain version)
-- Node.js 22+ (frontend)
-
-## Go version policy
-
-**Source of truth:** `backend/go.mod` (`go` and `toolchain` directives).
-
-CI reads `go.mod` directly (`go-version-file: backend/go.mod`). The Dockerfile has a matching default so standalone builds work without extra args.
-
-For Docker Compose, `.env` contains a `GO_VERSION` override that is passed as a build arg. This must stay in sync with `go.mod`.
-
-To update Go:
-
-1. Update `backend/go.mod` (`go` + `toolchain` lines)
-2. Update `GO_VERSION` in `.env`
-3. Update `.coyote/pipeline.yml` image tag
-4. Update the `ARG GO_VERSION` default in `backend/Dockerfile`
-5. Run `make check-go-version` to verify consistency
+See [Contributing](CONTRIBUTING.md) and the [local development guide](docs/contributing/local-development.md) for prerequisites, startup, a verified build and artifact workflow, and quality gates. Development Compose is for trusted local workloads, not production installation.
 
 ## Generated artifact version labels
 
@@ -257,31 +239,7 @@ Keep `version: 1` as the pipeline schema version. Generated artifact versions ar
 
 For this repository, artifact declarations can use templates like `0.0.{build_number}`, so successful builds produce labels such as `0.0.1`, `0.0.2`, and so on without rewriting the pipeline file.
 
-## Quick start
-
-```bash
-cp .env.example .env   # set GITHUB_WEBHOOK_SECRET and review defaults
-docker compose up --build
-```
-
-The default `.env` sets `COMPOSE_PROFILES=dev`, which starts:
-
-| Service        | Description                          | Address               |
-|----------------|--------------------------------------|-----------------------|
-| db             | PostgreSQL 17                        | localhost:5432        |
-| migrate        | Applies schema migrations on startup | —                     |
-| backend-dev    | Go backend with hot reload (Air)     | http://localhost:8080 |
-| worker         | Build step executor                  | —                     |
-| frontend-dev   | Vite dev server with HMR             | http://localhost:3000 |
-| mailpit        | Local SMTP sink + email viewer       | http://localhost:8025 |
-
-For production-like images instead:
-
-```bash
-COMPOSE_PROFILES=prod docker compose up --build
-```
-
-This swaps `backend-dev`/`frontend-dev` for pre-built `backend`/`frontend` containers.
+## Local email notifications
 
 For local email development, backend services use SMTP host `mailpit` on port `1025`, and Mailpit's web UI is available at `http://localhost:8025`.
 
@@ -510,76 +468,6 @@ Current counters include:
 - `reclaim_misses`
 
 This endpoint is intended for internal observability only and is not exposed by the backend API router.
-
-## Docker Compose profiles
-
-The compose file uses two profiles to avoid port conflicts:
-
-| Profile | Services started                                 | Use case                    |
-|---------|--------------------------------------------------|-----------------------------|
-| `dev`   | db, migrate, **backend-dev**, worker, **frontend-dev** | Active local development    |
-| `prod`  | db, migrate, **backend**, worker, **frontend**         | Production-like validation  |
-
-Shared infrastructure (`db`, `migrate`, `worker`) has no profile and starts with either.
-
-The default profile is set via `COMPOSE_PROFILES` in `.env`. Change it to `prod` when you want to test built images.
-
-## Local development
-
-The dev profile mounts source directories into the containers so changes are reflected immediately:
-
-- **backend-dev** uses [Air](https://github.com/air-verse/air) to rebuild and restart on Go file changes.
-- **frontend-dev** runs the Vite dev server with HMR.
-
-If you only need the backend:
-
-```bash
-docker compose up --build db backend-dev worker
-```
-
-### Running tests locally
-
-Backend:
-
-```bash
-cd backend && env -u GITHUB_WEBHOOK_SECRET -u PUSH_EVENT_SECRET go test ./...
-```
-
-Frontend:
-
-```bash
-cd frontend && npm test -- --run
-```
-
-## Git hooks
-
-Hooks are stored in `.githooks/` and checked into source control.
-
-### Install
-
-```bash
-make install-hooks
-```
-
-This sets `core.hooksPath` for this clone. Hooks are `#!/usr/bin/env sh` and work on macOS and Linux.
-
-### What runs when
-
-| Hook         | When             | What                                                                  | Speed   |
-|--------------|------------------|-----------------------------------------------------------------------|---------|
-| `pre-commit` | `git commit`     | `gofmt` auto-fix and staging, `go vet`, `golangci-lint`, ESLint, swagger doc regeneration  | Seconds |
-| `pre-push`   | `git push`       | `go test ./...`, `vitest run`, `npm run build`                        | Minutes |
-
-Both hooks gracefully skip checks when the required tools are not installed.
-
-### Bypass
-
-```bash
-git commit --no-verify   # skip pre-commit
-git push --no-verify     # skip pre-push
-```
-
-CI remains the enforcement layer.
 
 ## Quality gates
 

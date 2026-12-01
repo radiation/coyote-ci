@@ -171,6 +171,26 @@ func TestComposeMCPServicesAreOptionalAndLoopbackBound(t *testing.T) {
 	}
 }
 
+func TestDevelopmentWorkerImage(t *testing.T) {
+	contents, readErr := os.ReadFile("Dockerfile")
+	if readErr != nil {
+		t.Fatal(readErr)
+	}
+	before, worker, found := strings.Cut(string(contents), "FROM runtime-base AS source-runtime-worker\n")
+	worker, after, _ := strings.Cut(worker, "\nFROM ")
+	const cliCopy = "COPY --from=docker-cli /usr/local/bin/docker /usr/local/bin/docker"
+	if !found || !strings.Contains(worker, cliCopy) || strings.Contains(before+after, cliCopy) || !strings.Contains(worker, `ENTRYPOINT ["/app/worker"]`) {
+		t.Fatal("only the worker runtime should copy the Docker CLI and start the worker")
+	}
+	compose, composeErr := os.ReadFile(filepath.Join("..", "docker-compose.yml"))
+	if composeErr != nil {
+		t.Fatal(composeErr)
+	}
+	if !strings.Contains(composeServiceBlock(t, string(compose), "worker"), "target: source-runtime-worker") || strings.Contains(string(compose), "GO_VERSION") {
+		t.Fatal("development Compose must select the worker target and inherit the default Go version")
+	}
+}
+
 func composeServiceBlock(t *testing.T, compose, service string) string {
 	t.Helper()
 
@@ -180,9 +200,10 @@ func composeServiceBlock(t *testing.T, compose, service string) string {
 		t.Fatalf("service %q is missing", service)
 	}
 	remaining := compose[start+1:]
-	next := strings.Index(remaining, "\n  ")
-	if next < 0 {
-		return remaining
+	for index := 1; index < len(remaining); index++ {
+		if remaining[index-1] == '\n' && strings.HasPrefix(remaining[index:], "  ") && !strings.HasPrefix(remaining[index:], "   ") {
+			return remaining[:index]
+		}
 	}
-	return remaining[:next]
+	return remaining
 }
