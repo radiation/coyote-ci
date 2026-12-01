@@ -144,12 +144,26 @@ func migrate(ctx context.Context, provider *goose.Provider, command string, outp
 	return nil
 }
 
+func waitForDatabase(ctx context.Context, ping func(context.Context) error, interval time.Duration) error {
+	for {
+		if ping(ctx) == nil {
+			return nil
+		}
+		select {
+		case <-ctx.Done():
+			return fmt.Errorf("waiting for database connection: %w", ctx.Err())
+		case <-time.After(interval):
+		}
+	}
+}
+
 func run(ctx context.Context, args []string, output io.Writer) error {
 	flags := flag.NewFlagSet("migrate", flag.ContinueOnError)
 	flags.SetOutput(output)
 	directory := flags.String("dir", "/migrations", "migration directory")
 	expected := flags.String("target", os.Getenv("MIGRATION_SCHEMA_TARGET"), "expected image schema target")
 	timeout := flags.Duration("timeout", 9*time.Minute, "database operation deadline")
+	connectWait := flags.Duration("connect-wait", 0, "maximum initial connection wait (zero disables retries)")
 	if parseErr := flags.Parse(args); parseErr != nil {
 		return parseErr
 	}
@@ -162,6 +176,9 @@ func run(ctx context.Context, args []string, output io.Writer) error {
 	}
 	if *timeout <= 0 {
 		return errors.New("timeout must be positive")
+	}
+	if *connectWait < 0 {
+		return errors.New("connect-wait must be non-negative")
 	}
 	databaseURL := strings.TrimSpace(os.Getenv("DATABASE_URL"))
 	if command != "target" {
@@ -198,6 +215,14 @@ func run(ctx context.Context, args []string, output io.Writer) error {
 	}
 	runCtx, cancel := context.WithTimeout(ctx, *timeout)
 	defer cancel()
+	if *connectWait > 0 {
+		waitCtx, stop := context.WithTimeout(runCtx, *connectWait)
+		waitErr := waitForDatabase(waitCtx, db.PingContext, time.Second)
+		stop()
+		if waitErr != nil {
+			return waitErr
+		}
+	}
 	if migrateErr := migrate(runCtx, provider, command, output); migrateErr != nil {
 		message := strings.ReplaceAll(migrateErr.Error(), databaseURL, "[redacted database URL]")
 		return errors.New(message)

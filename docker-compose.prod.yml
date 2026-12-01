@@ -1,107 +1,134 @@
+name: coyote
+
+x-storage: &storage
+  DATABASE_URL_FILE: /run/secrets/database_url
+  ARTIFACT_STORAGE_PROVIDER: ${ARTIFACT_STORAGE_PROVIDER:-filesystem}
+  ARTIFACT_STORAGE_STRICT: 'true'
+  ARTIFACT_STORAGE_ROOT: /var/lib/coyote-artifacts
+  ARTIFACT_GCS_BUCKET: ${ARTIFACT_GCS_BUCKET:-}
+  ARTIFACT_GCS_PREFIX: ${ARTIFACT_GCS_PREFIX:-}
+  ARTIFACT_GCS_PROJECT: ${ARTIFACT_GCS_PROJECT:-}
+  COYOTE_WORKSPACE_REVISION_STORAGE_ROOT: /var/lib/coyote-workspaces
+  WORKSPACE_REVISION_STORAGE_PROVIDER: ${WORKSPACE_REVISION_STORAGE_PROVIDER:-filesystem}
+  WORKSPACE_REVISION_STORAGE_STRICT: 'true'
+  WORKSPACE_REVISION_GCS_BUCKET: ${WORKSPACE_REVISION_GCS_BUCKET:-}
+  WORKSPACE_REVISION_GCS_PREFIX: ${WORKSPACE_REVISION_GCS_PREFIX:-}
+
+x-after-migration: &after-migration
+  migrate:
+    condition: service_completed_successfully
+
 services:
   migrate:
-    build:
-      context: ./backend
-      dockerfile: Dockerfile
-      target: migrate-runtime
-      args:
-        GO_VERSION: ${GO_VERSION}
-    container_name: coyote-ci-migrate
-    extra_hosts:
-      - "host.docker.internal:host-gateway"
+    image: ${COYOTE_MIGRATE_IMAGE:?missing release configuration}
+    command: ['-connect-wait=60s', up]
     environment:
-      DATABASE_URL: ${DATABASE_URL}
-    restart: "no"
+      DATABASE_URL_FILE: /run/secrets/database_url
+      MIGRATION_SCHEMA_TARGET: ${MIGRATION_SCHEMA_TARGET:?missing release target}
+      MIGRATION_GUARD_UPGRADE: 'true'
+      MIGRATION_MAINTENANCE_ACKNOWLEDGED: ${MIGRATION_MAINTENANCE_ACKNOWLEDGED:-false}
+    secrets: [database_url]
+    restart: 'no'
 
   server:
-    build:
-      context: ./backend
-      dockerfile: Dockerfile
-      args:
-        GO_VERSION: ${GO_VERSION}
-    container_name: coyote-ci-server
-    extra_hosts:
-      - "host.docker.internal:host-gateway"
-    depends_on:
-      migrate:
-        condition: service_completed_successfully
+    image: ${COYOTE_SERVER_IMAGE:?missing release configuration}
+    entrypoint: [/bin/sh, -ec]
+    command:
+      - |
+        if [ "$$AUTH_MODE" = oidc ]; then
+          : "$${BOOTSTRAP_ADMIN_EMAILS:?set bootstrap administrator email}" "$${OIDC_CLIENT_ID:?set OIDC client ID}" "$${OIDC_ISSUER_URL:?set OIDC issuer URL}"
+          case "$$COYOTE_PUBLIC_URL" in https://?*) ;; *) echo 'set an HTTPS public URL' >&2; exit 1;; esac
+        fi
+        exec /app/server
+    depends_on: *after-migration
+    restart: unless-stopped
     environment:
-      APP_PORT: "8080"
-      ARTIFACT_STORAGE_ROOT: /var/lib/coyote-artifacts
-
-      DATABASE_URL: ${DATABASE_URL}
-      GITHUB_WEBHOOK_SECRET: ${GITHUB_WEBHOOK_SECRET}
-      AUTH_MODE: ${AUTH_MODE:-disabled}
+      <<: *storage
+      AUTH_MODE: oidc
       BOOTSTRAP_ADMIN_EMAILS: ${BOOTSTRAP_ADMIN_EMAILS:-}
+      COYOTE_PUBLIC_URL: ${COYOTE_PUBLIC_URL:-}
       OIDC_ISSUER_URL: ${OIDC_ISSUER_URL:-}
       OIDC_CLIENT_ID: ${OIDC_CLIENT_ID:-}
-      OIDC_CLIENT_SECRET: ${OIDC_CLIENT_SECRET:-}
-      OIDC_REDIRECT_URL: ${OIDC_REDIRECT_URL:-}
-      OIDC_SCOPES: ${OIDC_SCOPES:-openid email profile}
-      SESSION_SECRET: ${SESSION_SECRET:-}
-      SESSION_COOKIE_NAME: ${SESSION_COOKIE_NAME:-coyote_session}
-      SESSION_COOKIE_SECURE: ${SESSION_COOKIE_SECURE:-true}
-      SESSION_COOKIE_SAME_SITE: ${SESSION_COOKIE_SAME_SITE:-lax}
-      COYOTE_PUBLIC_URL: ${COYOTE_PUBLIC_URL:-}
-      COYOTE_WORKSPACE_HELPER_ENABLED: ${COYOTE_WORKSPACE_HELPER_ENABLED:-false}
-      COYOTE_WORKSPACE_HELPER_KUBECONFIG: /etc/coyote/gke-verifier-kubeconfig
-      COYOTE_WORKSPACE_HELPER_SERVICE_ACCOUNT: ${COYOTE_WORKSPACE_HELPER_SERVICE_ACCOUNT:-coyote-workspace-helper}
-      COYOTE_WORKSPACE_HELPER_CAPABILITY_SECRET: ${COYOTE_WORKSPACE_HELPER_CAPABILITY_SECRET:-}
-      COYOTE_WORKSPACE_REVISION_STORAGE_ROOT: /var/lib/coyote-workspaces
-      COYOTE_KUBERNETES_CACHE_HELPER_ENABLED: ${COYOTE_KUBERNETES_CACHE_HELPER_ENABLED:-false}
-      COYOTE_KUBERNETES_ARTIFACT_HELPER_ENABLED: ${COYOTE_KUBERNETES_ARTIFACT_HELPER_ENABLED:-false}
-      WORKER_CACHE_STORAGE_PROVIDER: gcs
-      WORKER_CACHE_STORAGE_STRICT: "true"
-      WORKER_CACHE_GCS_BUCKET: ${WORKER_CACHE_GCS_BUCKET:-}
-      WORKER_CACHE_GCS_PREFIX: ${WORKER_CACHE_GCS_PREFIX:-coyote-ci/cache}
-      WORKER_CACHE_GCS_PROJECT: ${WORKER_CACHE_GCS_PROJECT:-}
-
-      ARTIFACT_STORAGE_PROVIDER: ${ARTIFACT_STORAGE_PROVIDER}
-      ARTIFACT_GCS_BUCKET: ${ARTIFACT_GCS_BUCKET}
-      ARTIFACT_GCS_PREFIX: ${ARTIFACT_GCS_PREFIX}
-      ARTIFACT_GCS_PROJECT: ${ARTIFACT_GCS_PROJECT}
-    ports:
-      - "8080:8080"
+      OIDC_REDIRECT_URL: ${COYOTE_PUBLIC_URL:-}/auth/callback
+      OIDC_CLIENT_SECRET_FILE: /run/secrets/oidc_client
+      SESSION_SECRET_FILE: /run/secrets/session
+      SESSION_COOKIE_SECURE: 'true'
+    secrets: [database_url, oidc_client, session]
     volumes:
       - artifact_data:/var/lib/coyote-artifacts
       - workspace_revision_data:/var/lib/coyote-workspaces
-      - ${COYOTE_WORKSPACE_HELPER_KUBECONFIG_HOST_PATH:-./secrets/gke-verifier-kubeconfig}:/etc/coyote/gke-verifier-kubeconfig:ro
-
-  mcp:
-    build:
-      context: ./backend
-      dockerfile: Dockerfile
-      target: source-runtime-mcp
-      args:
-        GO_VERSION: ${GO_VERSION}
-    container_name: coyote-ci-mcp
-    profiles: ["mcp"]
-    depends_on:
-      migrate:
-        condition: service_completed_successfully
-    environment:
-      DATABASE_URL: ${DATABASE_URL}
-      MCP_LISTEN_ADDR: "0.0.0.0:8081"
-      MCP_ALLOW_DISABLED_AUTH: "false"
-      AUTH_MODE: ${MCP_AUTH_MODE:-header}
-    restart: unless-stopped
     healthcheck:
-      test: ["CMD", "curl", "--fail", "--silent", "http://127.0.0.1:8081/readyz"]
+      test: [CMD, curl, -fsS, http://localhost:8080/api/readyz]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+
+  worker:
+    image: ${COYOTE_WORKER_IMAGE:?missing release configuration}
+    depends_on: *after-migration
+    restart: unless-stopped
+    environment:
+      <<: *storage
+      WORKER_EXECUTION_BACKEND: docker
+      WORKER_STATUS_ADDR: '127.0.0.1:8082'
+      WORKER_EXECUTION_WORKSPACE_ROOT: ${WORKSPACE_ROOT:?set absolute host workspace directory}
+      WORKER_MOUNT_DOCKER_SOCKET: ${WORKER_MOUNT_DOCKER_SOCKET:-false}
+      WORKER_CACHE_STORAGE_PROVIDER: ${WORKER_CACHE_STORAGE_PROVIDER:-filesystem}
+      WORKER_CACHE_STORAGE_STRICT: 'true'
+      WORKER_CACHE_STORAGE_ROOT: /var/lib/coyote-cache
+      WORKER_CACHE_GCS_BUCKET: ${WORKER_CACHE_GCS_BUCKET:-}
+      WORKER_CACHE_GCS_PREFIX: ${WORKER_CACHE_GCS_PREFIX:-}
+      WORKER_CACHE_GCS_PROJECT: ${WORKER_CACHE_GCS_PROJECT:-}
+    secrets: [database_url]
+    volumes:
+      - artifact_data:/var/lib/coyote-artifacts
+      - workspace_revision_data:/var/lib/coyote-workspaces
+      - worker_cache:/var/lib/coyote-cache
+      - type: bind
+        source: ${WORKSPACE_ROOT}
+        target: ${WORKSPACE_ROOT}
+        bind: {create_host_path: false}
+      - type: bind
+        source: ${DOCKER_SOCKET:-/var/run/docker.sock}
+        target: /var/run/docker.sock
+        bind: {create_host_path: false}
+    healthcheck:
+      test: [CMD, curl, -fsS, http://127.0.0.1:8082/healthz]
       interval: 10s
       timeout: 3s
       retries: 6
-      start_period: 10s
 
   frontend:
-    build:
-      context: ./frontend
-      dockerfile: Dockerfile
-    container_name: coyote-ci-frontend
+    image: ${COYOTE_FRONTEND_IMAGE:?missing release configuration}
+    restart: unless-stopped
     depends_on:
-      - server
-    ports:
-      - "3000:3000"
+      server: {condition: service_healthy}
+    ports: ['127.0.0.1:${WEB_PORT:-3000}:3000']
+    healthcheck:
+      test: [CMD, wget, -q, -O, /dev/null, http://127.0.0.1:3000/api/readyz]
+      interval: 10s
+      timeout: 3s
+      retries: 6
+
+  mcp:
+    image: ${COYOTE_MCP_IMAGE:?missing release configuration}
+    profiles: ["mcp"]
+    restart: unless-stopped
+    depends_on: *after-migration
+    environment:
+      DATABASE_URL_FILE: /run/secrets/database_url
+      MCP_LISTEN_ADDR: '0.0.0.0:8081'
+      MCP_ALLOW_DISABLED_AUTH: 'false'
+      AUTH_MODE: header
+      MCP_ALLOWED_ORIGINS: ${MCP_ALLOWED_ORIGINS:-}
+    secrets: [database_url]
 
 volumes:
   artifact_data:
   workspace_revision_data:
+  worker_cache:
+
+secrets:
+  database_url: {file: '${SITE_DIR:?set absolute site directory}/secrets/database_url'}
+  session: {file: '${SITE_DIR}/secrets/session'}
+  oidc_client: {file: '${SITE_DIR}/secrets/oidc_client'}
