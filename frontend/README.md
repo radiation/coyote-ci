@@ -7,33 +7,9 @@ React + TypeScript + Vite UI for listing builds, viewing build details, browsing
 - The top-level Artifacts page provides search, type filtering, expandable logical artifact items, version history, and in-place immutable version tagging.
 - V1 is intentionally read-focused: it does not add mutable alias tags, package-manager-specific publish flows, or a dedicated artifact detail route.
 
-## Prerequisites
-
-- Node.js 20+
-- npm
-- Backend API running (default: http://localhost:8080)
-
 ## Local development
 
-1. Install dependencies:
-
-```bash
-npm install
-```
-
-2. Configure environment:
-
-```bash
-cp .env.example .env
-```
-
-3. Start the frontend dev server:
-
-```bash
-npm run dev
-```
-
-The app runs on http://localhost:3000.
+See the [local development guide](../docs/contributing/local-development.md) for prerequisites, startup, Vite hot reload, and frontend quality gates. No frontend environment template is required.
 
 ## API configuration
 

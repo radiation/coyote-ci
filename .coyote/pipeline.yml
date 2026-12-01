@@ -120,7 +120,7 @@ steps:
     image_build:
       context: backend
       dockerfile: backend/Dockerfile
-      target: source-runtime
+      target: source-runtime-worker
       image: coyote-worker
       platforms: [linux/amd64, linux/arm64]
     timeout_seconds: 1200

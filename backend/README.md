@@ -28,45 +28,9 @@ internal/
 
 See [docs/state-machine.md](docs/state-machine.md) for build/step lifecycle details.
 
-## Prerequisites
+## Local development
 
-- Go 1.27+
-- Docker & Docker Compose
-- PostgreSQL 17 (provided via Compose)
-
-## Quick start (Docker Compose)
-
-From the repository root:
-
-```bash
-# Copy env template and fill in secrets
-cp .env.example .env
-
-# Start everything (dev mode with hot-reload)
-docker compose --profile dev up --build
-```
-
-Services:
-
-| Service       | Address             |
-|---------------|---------------------|
-| API server    | http://localhost:8080 |
-| Frontend      | http://localhost:3000 |
-| PostgreSQL    | localhost:5432       |
-
-## Running locally (without Compose)
-
-```bash
-# Start Postgres and run migrations
-# (or use `docker compose up db migrate`)
-
-cd backend
-cp ../.env.example ../.env   # adjust DB_HOST=localhost etc.
-source ../.env
-
-go run ./cmd/server   # API server
-go run ./cmd/worker   # worker (separate terminal)
-```
+See the [local development guide](../docs/contributing/local-development.md) for Compose and host prerequisites, startup, worker execution, and test commands.
 
 ## Make targets
 
