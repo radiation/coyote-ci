@@ -1,6 +1,6 @@
 # API Tokens
 
-API tokens provide first-class programmatic access for scripts, automation, and the future Coyote CLI. They avoid browser session cookie scraping and keep non-browser access on the same authentication and RBAC path as normal users.
+API tokens provide programmatic access for scripts, automation and the [Coyote CLI](../../docs/guides/agent-workflows.md). Non-browser clients use scoped bearer tokens rather than scraping session cookies.
 
 ## Model
 
@@ -50,7 +50,7 @@ curl -sS "$COYOTE_BASE_URL/api/me" \
   -H "Authorization: Bearer $COYOTE_API_TOKEN"
 ```
 
-Fixture and CLI automation should read `COYOTE_API_TOKEN` and send `Authorization: Bearer <token>`. Do not export, parse, or scrape browser cookies for scripts.
+The REST example uses `COYOTE_API_TOKEN`; the native CLI reads `COYOTE_TOKEN`. Inject the relevant variable through your secret store. Do not scrape browser cookies for scripts.
 
 Valid tokens can call `GET /api/me` without a resource scope so clients can verify authentication state. Resource APIs return `403 Forbidden` with code `missing_token_scope` when a valid token lacks the required scope.
 

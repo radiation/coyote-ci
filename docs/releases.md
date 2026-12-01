@@ -17,6 +17,8 @@ existing manifest. The pipeline and existing Go publisher now produce complete V
 
 ## One Build, One Publication
 
+After the published release passes a clean quickstart installation, update the [README quickstart](../README.md#try-coyote-on-one-host) in one change: pin the release version, its public manifest link, and the installer commit recorded in that manifest. Until acceptance passes, keep the previous pins.
+
 Run the repository pipeline from a pinned source commit with its Build-owned
 `COYOTE_APPLICATION_VERSION`. It builds all five images for `linux/amd64` and
 `linux/arm64` through Cloud Build's standard Docker Buildx path. No predecessor,
