@@ -55,3 +55,6 @@ graphiy-out/
 
 # Binaries
 backend/mcp
+
+# Misc
+.DS_Store

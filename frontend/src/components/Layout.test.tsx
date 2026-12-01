@@ -106,10 +106,10 @@ describe("Layout", () => {
     expect(toggle).toBeTruthy();
     const home = screen.getByRole("link", { name: "Coyote CI home" });
     expect(home).toHaveAttribute("href", "/");
-    expect(home).toHaveTextContent(/^oyote CI$/);
+    expect(home).toHaveTextContent(/^$/);
     expect(home.querySelector('img[alt=""]')).toHaveAttribute(
       "src",
-      "/coyote-monogram.svg",
+      "/coyote-wordmark.svg",
     );
     await waitFor(() => {
       expect(screen.getByRole("link", { name: "Artifacts" })).toHaveClass(

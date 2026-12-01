@@ -238,12 +238,7 @@ input[type="radio"] {
 .logo {
   display: inline-flex;
   align-items: center;
-  gap: 0;
-  white-space: nowrap;
-  color: var(--color-header-text);
-  font-size: 1.25rem;
-  font-weight: 700;
-  letter-spacing: 0;
+  min-height: 30px;
 }
 
 .logo:hover {

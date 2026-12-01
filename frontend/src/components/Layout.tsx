@@ -78,8 +78,7 @@ export function Layout() {
       <header className="header">
         <div className="header-row">
           <NavLink to="/" className="logo" aria-label="Coyote CI home">
-            <img src="/coyote-monogram.svg" width="26" height="26" alt="" />
-            <span>oyote CI</span>
+            <img src="/coyote-wordmark.svg" width="109" height="28" alt="" />
           </NavLink>
           <div className="header-actions">
             {authStatus === "authenticated" && displayName && (
