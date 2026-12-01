@@ -12,6 +12,7 @@ if [ "${1:-}" = init ]; then
   openssl rand -hex 32 > "$site/secrets/postgres_password"
   printf 'postgres://coyote:%s@db:5432/coyote_ci?sslmode=disable\n' "$(cat "$site/secrets/postgres_password")" > "$site/secrets/database_url"
   openssl rand -hex 32 > "$site/secrets/session"
+  openssl rand -hex 32 > "$site/secrets/push_event"
   chmod 444 "$site/secrets/database_url"
   printf 'SITE_DIR=%s\nWORKSPACE_ROOT=%s/workspaces\nWEB_PORT=3000\n' "$site" "$site" > "$site/site.env"
   exit 0
@@ -34,7 +35,7 @@ jq -e --arg version "$version" '
   keys==["assembly","cli_artifacts","compatibility","components","helm","release","schema_version"] and
   .schema_version==3 and .release==$version and (.assembly|keys==["build_id","source"]) and (.assembly.build_id|nonempty) and (.assembly.source|source) and
   (.components|keys==["frontend","mcp","migrate","server","worker"]) and
-  all(.components[]; keys==["build","image","version"] and .version==$version and (.build|keys==["id","source"]) and (.build.id|nonempty) and (.build.source|source) and
+   all(.components[]; keys==["build","image","version"] and (.version|type=="string" and test("^(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)(?:-[0-9A-Za-z-]+(?:\\.[0-9A-Za-z-]+)*)?(?:\\+[0-9A-Za-z-]+(?:\\.[0-9A-Za-z-]+)*)?\\z")) and (.build|keys==["id","source"]) and (.build.id|nonempty) and (.build.source|source) and
     (.image|test("^[a-z0-9][a-z0-9.:-]*/[a-z0-9._/-]+@sha256:[a-f0-9]{64}\\z"))) and
   .helm.name=="coyote-ci" and .helm.version==$version and (.helm.repository|startswith("oci://")) and
   (.helm.digest|test("^sha256:[0-9a-f]{64}\\z")) and (.cli_artifacts|type=="object" and length>0) and

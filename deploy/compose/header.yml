@@ -5,7 +5,7 @@ services:
   server:
     environment:
       AUTH_MODE: header
-    secrets: !override [database_url]
+    secrets: !override [database_url, push_event]
 networks:
   authenticated_ingress:
     external: true

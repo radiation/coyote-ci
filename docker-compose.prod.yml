@@ -35,6 +35,10 @@ services:
     entrypoint: [/bin/sh, -ec]
     command:
       - |
+        PUSH_EVENT_SECRET=$$(cat /run/secrets/push_event)
+        [ "$${#PUSH_EVENT_SECRET}" -eq 64 ] || { echo 'expected a 32-byte hex push event secret' >&2; exit 1; }
+        case "$$PUSH_EVENT_SECRET" in ''|*[!0-9a-fA-F]*) echo 'expected a hex push event secret' >&2; exit 1;; esac
+        export PUSH_EVENT_SECRET
         if [ "$$AUTH_MODE" = oidc ]; then
           : "$${BOOTSTRAP_ADMIN_EMAILS:?set bootstrap administrator email}" "$${OIDC_CLIENT_ID:?set OIDC client ID}" "$${OIDC_ISSUER_URL:?set OIDC issuer URL}"
           case "$$COYOTE_PUBLIC_URL" in https://?*) ;; *) echo 'set an HTTPS public URL' >&2; exit 1;; esac
@@ -53,7 +57,7 @@ services:
       OIDC_CLIENT_SECRET_FILE: /run/secrets/oidc_client
       SESSION_SECRET_FILE: /run/secrets/session
       SESSION_COOKIE_SECURE: 'true'
-    secrets: [database_url, oidc_client, session]
+    secrets: [database_url, oidc_client, session, push_event]
     volumes:
       - artifact_data:/var/lib/coyote-artifacts
       - workspace_revision_data:/var/lib/coyote-workspaces
@@ -129,6 +133,7 @@ volumes:
   worker_cache:
 
 secrets:
+  push_event: {file: '${SITE_DIR}/secrets/push_event'}
   database_url: {file: '${SITE_DIR:?set absolute site directory}/secrets/database_url'}
   session: {file: '${SITE_DIR}/secrets/session'}
   oidc_client: {file: '${SITE_DIR}/secrets/oidc_client'}
