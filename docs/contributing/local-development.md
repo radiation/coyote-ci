@@ -57,6 +57,18 @@ Optional: to run Go commands such as `go build ./backend/...` from the repositor
 
 To run native processes instead of their Compose counterparts, start only `docker compose up -d db migrate mailpit`. Export `DATABASE_URL=postgres://coyote:coyote@localhost:5432/coyote_ci?sslmode=disable` and a shared writable `ARTIFACT_STORAGE_ROOT` for native server and worker, then run `go run ./cmd/server` and `go run ./cmd/worker` from `backend/` in separate terminals with those settings. The Docker worker needs the local Docker CLI, daemon and a daemon-visible workspace. Run `npm --prefix frontend run dev` from the repository root in a third terminal; the native Vite proxy defaults to `http://localhost:8080`. Do not run these alongside Compose processes using the same ports or queue.
 
+## Notification and fixture checks
+
+In the development stack's disabled auth mode, the sample `POST /api/dev/notifications/sample-build` exercises the real SMTP sender. Check the message in Mailpit at `http://localhost:8025` or inspect `/api/v1/messages` there. Set `EMAIL_NOTIFICATIONS_ENABLED`, `EMAIL_NOTIFICATION_RECIPIENTS`, `SMTP_HOST`, `SMTP_PORT` and `SMTP_FROM_ADDRESS`; optional SMTP credentials are not needed for local Mailpit. To check a real terminal event, configure a target and subscription for your fixture project and run a failing job. See [notification settings](../guides/builds-and-notifications.md) and [REST contracts](../../backend/docs/swagger.yaml).
+
+For repeatable build/queue examples use the [fixture runner](../../scripts/run-fixtures.sh) with the public `radiation/coyote-ci-fixtures` repository. Success, intentional failure, long logs and artifact collection use different repository pipeline paths. The optional `real-network` group needs external registries and package hosts. For cache investigation run the same cache job twice; compare lookup, restore and save messages, not just elapsed time. Point all clients at the local fixture instance, not a shared server.
+
+## Optional MCP smoke check
+
+Use the development Compose `mcp` profile with the API and MCP configured for authenticated access. Provision a real user, a project-visible build and a scoped PAT. Check `http://127.0.0.1:8081/readyz`, then connect MCP Inspector to `http://127.0.0.1:8081/mcp` with that bearer token. List tools, call `coyote_get_build` with the build ID, and for a failed build call `coyote_get_build_failures`. `coyote_get_step_logs` also needs `build:logs`; it pages by sequence, with entry and byte limits. Redaction is best effort. Artifact tools return metadata only. Verify missing credentials yield 401 and missing scope or membership does not return build data.
+
+For a private Kubernetes MCP Service, check for a port conflict first and bind a dedicated IPv4 loopback port (for example `kubectl -n coyote-ci port-forward --address 127.0.0.1 svc/coyote-mcp 18081:8081`). Use the address printed by kubectl; don't put credentials in the URL or expose the service publicly.
+
 ## Stop and troubleshoot
 
 - **Normal shutdown:** `docker compose down`. Restart with `docker compose up -d`. Named volumes retain PostgreSQL data and filesystem artifacts. Add a new numbered migration for schema changes; see [migration conventions](../../deploy/docs/database-migrations.md).

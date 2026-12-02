@@ -80,6 +80,18 @@ For programmatic access, use user-owned API tokens with `Authorization: Bearer <
 Tokens inherit the owning user's RBAC permissions, are stored hashed, and raw token
 values are shown only once at creation. See [docs/api-tokens.md](docs/api-tokens.md).
 
+## Identity, sessions and access
+
+`AUTH_MODE=disabled` provides a synthetic admin for local evaluation only. `header` accepts identity from a trusted authenticating proxy; it must strip incoming identity headers and set `X-Coyote-User-Email` and `X-Coyote-User-Name` itself. `oidc` uses `/auth/login`, `/auth/callback` and a signed HTTP-only session; logout clears the local session. Coyote does not provide password login. Use HTTPS for authenticated deployments. See the [installation guide](../deploy/docs/single-host-compose.md#authenticated-deployment) for proxy boundaries, secrets and callbacks.
+
+Configure native login with `OIDC_ISSUER_URL`, `OIDC_CLIENT_ID`, `OIDC_CLIENT_SECRET`, `OIDC_REDIRECT_URL`, `OIDC_SCOPES` (default `openid email profile`) and a private random `SESSION_SECRET`. Cookie options are `SESSION_COOKIE_NAME`, `SESSION_COOKIE_SECURE` and `SESSION_COOKIE_SAME_SITE` (`none` requires Secure). `BOOTSTRAP_ADMIN_EMAILS` is a comma-separated list promoted during provisioning. Push and GitHub webhook ingress use their own secret/signature checks, not a browser session.
+
+Global administrators manage users, credentials and projects. Within a project, viewers inspect builds and download artifacts; maintainers can also manage jobs and trigger/cancel builds; owners can also update the project and manage membership. Project visibility matters when granting access. [API tokens](docs/api-tokens.md) cannot extend the owner's access.
+
+## Worker status
+
+Set `WORKER_STATUS_ADDR` (for example `127.0.0.1:9091`) to enable the worker's internal status listener; empty disables it. `GET /healthz` is process health. `GET /internal/status/worker` reports `timestamp_utc` and counters for claims, reclaims, renewals, stale renewals, rejected stale completions and reclaim misses. This is not a public backend API or proof that Docker can run steps. See [persisted lifecycle rules](docs/state-machine.md) for what a claim means.
+
 ## Configuration
 
 All configuration is via environment variables. See `../.env.example` for the
