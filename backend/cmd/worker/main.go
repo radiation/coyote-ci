@@ -230,9 +230,9 @@ func runWorkspaceHelperCommand(ctx context.Context, args []string) (bool, error)
 	case "workspace publish-after-build":
 		return true, retryHelperOperation(ctx, runWorkspacePublishAfterBuild)
 	case "cache restore":
-		return true, retryHelperOperation(ctx, runCacheRestore)
+		return true, retryCacheOperation(ctx, "restore", runCacheRestore)
 	case "cache save-after-build":
-		return true, retryHelperOperation(ctx, runCacheSaveAfterBuild)
+		return true, retryCacheOperation(ctx, "save", runCacheSaveAfterBuild)
 	case "artifact collect-after-build":
 		return true, retryHelperOperation(ctx, runArtifactCollectAfterBuild)
 	default:

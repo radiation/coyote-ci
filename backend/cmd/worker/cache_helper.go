@@ -412,10 +412,21 @@ func cacheHelperHTTPError(operation string, response *http.Response) error {
 }
 
 func reportCacheSideEffectError(operation string, err error) error {
+	if errors.Is(err, errLeaseTransition) {
+		return err
+	}
 	if err != nil {
 		_, _ = fmt.Fprintf(os.Stderr, "cache %s failed: %v\n", operation, err)
 	}
 	return nil
+}
+
+func retryCacheOperation(ctx context.Context, name string, operation func(context.Context) error) error {
+	err := retryHelperOperation(ctx, operation)
+	if errors.Is(err, context.DeadlineExceeded) || errors.Is(err, context.Canceled) {
+		return reportCacheSideEffectError(name, err)
+	}
+	return err
 }
 
 type cacheHelperConfiguration struct {
