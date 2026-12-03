@@ -4,7 +4,9 @@
 
 | To do this | Start here |
 | --- | --- |
-| Install Coyote on a dedicated host or Kubernetes | [Docker Compose](../deploy/docs/single-host-compose.md) or [Helm](../deploy/helm/README.md) |
+| Choose a topology or scale execution | [Production architecture and recovery](../deploy/docs/production-architecture.md) |
+| Install Coyote | [Kubernetes with Helm](../deploy/helm/README.md) or [single-host Docker Compose](../deploy/docs/single-host-compose.md) |
+| Secure, monitor, upgrade or restore a site | [Production operations](../deploy/docs/operations.md) |
 | Save a job, author a pipeline, reuse dependencies | [Jobs and pipelines](guides/jobs-and-pipelines.md) |
 | Investigate a failure or receive notifications | [Builds and notifications](guides/builds-and-notifications.md) |
 | Find, version and release build outputs | [Artifacts and releases](guides/artifacts-and-releases.md) |

@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"io"
 	"strings"
 	"testing"
 	"time"
@@ -17,6 +18,47 @@ import (
 
 type stalledArtifactFetcher struct{ t *testing.T }
 
+type rotationReader struct {
+	source io.Reader
+	rotate func()
+}
+
+func (r *rotationReader) Read(buffer []byte) (int, error) {
+	if r.rotate != nil {
+		r.rotate()
+		r.rotate = nil
+	}
+	return r.source.Read(buffer)
+}
+
+func TestWorkspaceArtifactRotationDuringStream(t *testing.T) {
+	harness := newWorkspaceHelperArtifactHarness(t)
+	executions := memory.NewExecutionJobRepository()
+	buildRepo := memory.NewBuildRepository()
+	publisher := memory.NewPublishingArtifactRepository(memory.NewArtifactBuildDeliveryRepository(memory.NewJobRepository(), buildRepo, executions, memory.NewExecutionJobOutputRepository()))
+	harness.service.artifacts = publisher
+	initial, expiry := "claim", time.Now().Add(time.Minute)
+	job := harness.job
+	job.Status, job.ClaimToken, job.ClaimExpiresAt = domain.ExecutionJobStatusRunning, &initial, &expiry
+	if _, err := executions.CreateJobsForBuild(t.Context(), []domain.ExecutionJob{job}); err != nil {
+		t.Fatal(err)
+	}
+	reader := &rotationReader{source: strings.NewReader("bytes already streamed"), rotate: func() {
+		next := "replacement"
+		job.ClaimToken = &next
+		if _, err := executions.CreateJobsForBuild(t.Context(), []domain.ExecutionJob{job}); err != nil {
+			t.Fatal(err)
+		}
+	}}
+	if err := harness.service.Upload(t.Context(), "token", job.ID, "pod-uid", "", "shared/output.txt", true, reader); !errors.Is(err, repository.ErrWorkloadLeaseTransition) {
+		t.Fatal(err)
+	}
+	rows, err := publisher.ListByBuildID(t.Context(), job.BuildID)
+	if err != nil || len(rows) != 0 {
+		t.Fatal(rows, err)
+	}
+}
+
 func (fetcher stalledArtifactFetcher) Fetch(ctx context.Context, _, _ string) (string, string, error) {
 	if _, ok := ctx.Deadline(); !ok {
 		fetcher.t.Fatal("artifact fetch has no deadline")
@@ -29,7 +71,14 @@ func TestWorkspaceHelperArtifactPublicationRecovery(t *testing.T) {
 	ctx := context.Background()
 	harness := newWorkspaceHelperArtifactHarness(t)
 	jobs, builds := memory.NewJobRepository(), memory.NewBuildRepository()
-	deliveries := memory.NewArtifactBuildDeliveryRepository(jobs, builds, memory.NewExecutionJobRepository(), memory.NewExecutionJobOutputRepository())
+	executions := memory.NewExecutionJobRepository()
+	claim, expires := "claim", time.Now().Add(time.Minute)
+	producerJob := harness.job
+	producerJob.Status, producerJob.ClaimToken, producerJob.ClaimExpiresAt = domain.ExecutionJobStatusRunning, &claim, &expires
+	if _, createErr := executions.CreateJobsForBuild(ctx, []domain.ExecutionJob{producerJob}); createErr != nil {
+		t.Fatal(createErr)
+	}
+	deliveries := memory.NewArtifactBuildDeliveryRepository(jobs, builds, executions, memory.NewExecutionJobOutputRepository())
 	publisher := memory.NewPublishingArtifactRepository(deliveries)
 	harness.service.artifacts = publisher
 	upstream := "upstream"
@@ -285,6 +334,10 @@ func newWorkspaceHelperArtifactHarness(t *testing.T) *workspaceHelperArtifactHar
 type workspaceHelperArtifactRepositoryFake struct {
 	artifacts []domain.BuildArtifact
 	createErr error
+}
+
+func (r *workspaceHelperArtifactRepositoryFake) CreateIfClaimed(ctx context.Context, artifact domain.BuildArtifact, _, _ string) (domain.BuildArtifact, error) {
+	return r.Create(ctx, artifact)
 }
 
 func (r *workspaceHelperArtifactRepositoryFake) Create(_ context.Context, artifact domain.BuildArtifact) (domain.BuildArtifact, error) {

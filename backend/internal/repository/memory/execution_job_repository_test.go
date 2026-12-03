@@ -14,6 +14,60 @@ import (
 
 type buildLookupContextKey string
 
+func TestWorkloadBindingRaceAndReclaim(t *testing.T) {
+	store := NewExecutionJobRepository()
+	claim, expiry := "initial", time.Now().Add(time.Hour)
+	job := domain.ExecutionJob{ID: "attempt", Status: domain.ExecutionJobStatusRunning, ClaimToken: &claim, ClaimExpiresAt: &expiry}
+	store.jobsByID[job.ID] = job
+	digest := domain.ExecutionJobClaimDigest(claim)
+	first := repository.WorkloadBinding{Namespace: "ci", JobUID: "one", PodUID: "pod"}
+	second := first
+	second.JobUID = "two"
+	if _, err := store.BindWorkload(t.Context(), job.ID, first, "obsolete"); !errors.Is(err, repository.ErrWorkloadDenied) {
+		t.Fatal(err)
+	}
+	start := make(chan struct{})
+	results := make(chan error, 2)
+	for _, binding := range []repository.WorkloadBinding{first, second} {
+		go func() { <-start; _, err := store.BindWorkload(t.Context(), job.ID, binding, digest); results <- err }()
+	}
+	close(start)
+	wins := 0
+	for range 2 {
+		err := <-results
+		if err == nil {
+			wins++
+		} else if !errors.Is(err, repository.ErrWorkloadDenied) {
+			t.Fatal(err)
+		}
+	}
+	if wins != 1 {
+		t.Fatal(wins)
+	}
+	bound := store.bindings[job.ID]
+	expiry = time.Now().Add(-time.Second)
+	if _, err := store.BindWorkload(t.Context(), job.ID, bound, digest); !errors.Is(err, repository.ErrWorkloadLeaseTransition) {
+		t.Fatal(err)
+	}
+	claim = "replacement"
+	expiry = time.Now().Add(time.Hour)
+	if got, err := store.BindWorkload(t.Context(), job.ID, bound, digest); err != nil || got != domain.ExecutionJobClaimDigest(claim) {
+		t.Fatal(got, err)
+	}
+	for _, mutate := range []func(*repository.WorkloadBinding){func(b *repository.WorkloadBinding) { b.PodUID = "other" }, func(b *repository.WorkloadBinding) { b.JobUID = "recreated" }, func(b *repository.WorkloadBinding) { b.Namespace = "foreign" }} {
+		changed := bound
+		mutate(&changed)
+		if _, err := store.BindWorkload(t.Context(), job.ID, changed, digest); !errors.Is(err, repository.ErrWorkloadDenied) {
+			t.Fatal(changed, err)
+		}
+	}
+	job.ID = "retry"
+	store.jobsByID[job.ID] = job
+	if _, err := store.BindWorkload(t.Context(), job.ID, bound, domain.ExecutionJobClaimDigest(claim)); !errors.Is(err, repository.ErrWorkloadDenied) {
+		t.Fatal(err)
+	}
+}
+
 type countingBuildRepository struct {
 	*BuildRepository
 	getByIDCalls int

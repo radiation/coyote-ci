@@ -1,5 +1,13 @@
 # Kubernetes execution backend
 
+**Recovery contract (schema 63).** The first authenticated helper exchange pins the execution attempt to its namespace, controlling Job UID and token-bound Pod UID while the launch claim is live. A replacement controller rotates the lease; only the same registered workload may exchange for a fresh operation-scoped capability. Old signed capabilities cannot authorize new work. Loss of the controller before registration, replacement Pods or Jobs, and retries of a different attempt do not inherit this trust.
+
+The helper retries only an explicit HTTP `425` transition response. Backoff starts at 250 ms, doubles to a four-second cap, and stops after 90 seconds from the first transition or on cancellation. This accommodates the chart's 45-second lease and ten-second polling interval but does not guarantee recovery for longer site-specific outages. Each retry re-reads the projected token and repeats exchange. The signed capability format and ten-minute lifetime are unchanged.
+
+**Publication after claim rotation.** Once a replacement execution claim commits, the old claim cannot mark a workspace revision as published or create artifact metadata. Cache publication uses a separate cache-publish claim: an in-flight cache save checks that claim at completion, not the current execution claim. Claim rotation is distinct from wall-clock lease expiry. It has not been verified that expiry alone prevents a write when a publication transaction is waiting for a lock.
+
+A rejected metadata write can leave previously streamed blob bytes unreferenced. Upload failure alone is not grounds to delete a blob; check for references before cleanup.
+
 The `kubernetes` worker backend implements the existing asynchronous `execution.Controller` contract. It creates one deterministic Kubernetes Job named `coyote-exec-<execution-job-id>` per durable execution job and keeps the Coyote database claim and lease authoritative.
 
 The controller renews the execution and step lease while the Job is pending or running. A restarted controller can reclaim the execution, derive the same Job name, and resume observing it. Kubernetes Job metadata has Coyote execution/build/node/attempt labels, but never claim tokens or credentials. Jobs use `backoffLimit: 0`; Coyote owns retry decisions.

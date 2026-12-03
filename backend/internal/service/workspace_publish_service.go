@@ -83,11 +83,11 @@ func (s *WorkspacePublishService) Publish(ctx context.Context, capabilityToken s
 		return domain.WorkspaceRevision{}, jobErr
 	}
 	if job.ID != strings.TrimSpace(executionJobID) || job.ClaimToken == nil {
-		return domain.WorkspaceRevision{}, repository.ErrWorkspaceRevisionStaleClaim
+		return domain.WorkspaceRevision{}, errors.Join(repository.ErrWorkspaceRevisionStaleClaim, repository.ErrWorkloadLeaseTransition)
 	}
 	claimToken := *job.ClaimToken
 	if !hmac.Equal([]byte(capability.ClaimDigest), []byte(domain.ExecutionJobClaimDigest(claimToken))) {
-		return domain.WorkspaceRevision{}, repository.ErrWorkspaceRevisionStaleClaim
+		return domain.WorkspaceRevision{}, errors.Join(repository.ErrWorkspaceRevisionStaleClaim, repository.ErrWorkloadLeaseTransition)
 	}
 	revisionID := domain.WorkspaceRevisionIDForExecutionJob(job.ID)
 	_, createErr := s.revisions.CreatePublishing(ctx, domain.WorkspaceRevision{ID: revisionID, ProducingExecutionJobID: job.ID, BuildID: job.BuildID, NodeID: job.NodeID, AttemptNumber: job.AttemptNumber, Status: domain.WorkspaceRevisionStatusPublishing, CreatedAt: time.Now().UTC()})
@@ -144,6 +144,9 @@ func (s *WorkspacePublishService) Publish(ctx context.Context, capabilityToken s
 		return domain.WorkspaceRevision{}, fmt.Errorf("publishing workspace revision: %w", publishErr)
 	}
 	published, markErr := s.revisions.MarkPublishedIfClaimed(ctx, revisionID, claimToken, durablePublication, time.Now().UTC())
+	if errors.Is(markErr, repository.ErrWorkspaceRevisionStaleClaim) {
+		return domain.WorkspaceRevision{}, errors.Join(markErr, repository.ErrWorkloadLeaseTransition)
+	}
 	if markErr != nil {
 		return domain.WorkspaceRevision{}, fmt.Errorf("marking workspace revision published: %w", markErr)
 	}

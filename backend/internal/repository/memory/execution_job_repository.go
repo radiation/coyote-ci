@@ -12,6 +12,7 @@ import (
 )
 
 type ExecutionJobRepository struct {
+	bindings    map[string]repository.WorkloadBinding
 	mu          sync.RWMutex
 	jobsByID    map[string]domain.ExecutionJob
 	jobsByStep  map[string][]string
@@ -27,6 +28,7 @@ type buildClaimOrder struct {
 
 func NewExecutionJobRepository() *ExecutionJobRepository {
 	return &ExecutionJobRepository{
+		bindings:    map[string]repository.WorkloadBinding{},
 		jobsByID:    map[string]domain.ExecutionJob{},
 		jobsByStep:  map[string][]string{},
 		jobsByBuild: map[string][]string{},
@@ -37,6 +39,22 @@ func (r *ExecutionJobRepository) SetBuildRepository(builds repository.BuildRepos
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	r.builds = builds
+}
+
+func (r *ExecutionJobRepository) BindWorkload(_ context.Context, jobID string, identity repository.WorkloadBinding, launchDigest string) (string, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	digest, err := repository.WorkloadClaim(r.jobsByID[jobID], r.bindings[jobID], identity, launchDigest, time.Now())
+	if err != nil {
+		return "", err
+	}
+	for otherID, other := range r.bindings {
+		if otherID != jobID && other.Namespace == identity.Namespace && other.PodUID == identity.PodUID {
+			return "", repository.ErrWorkloadDenied
+		}
+	}
+	r.bindings[jobID] = identity
+	return digest, nil
 }
 
 func (r *ExecutionJobRepository) CreateJobsForBuild(_ context.Context, jobs []domain.ExecutionJob) ([]domain.ExecutionJob, error) {

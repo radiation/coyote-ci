@@ -91,9 +91,13 @@ tree=https://github.com/radiation/coyote-ci/blob/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
 links=$(grep -Eo '\]\([^)]+\)' "$R/single-host-compose.md")
 while IFS= read -r link; do
   target=${link:2:${#link}-3}
-  [[ $target == "$tree/"* && -f "$repo/${target#"$tree/"}" ]] || {
-    [[ $target == "$tree/README.md#identity-sessions-and-rbac-v1" ]] || exit 1
-  }
+  [[ $target == "$tree/"* ]] || exit 1
+  path=${target#"$tree/"}
+  [[ -f "$repo/${path%%#*}" ]] || exit 1
+  if [[ $path == *'#'* ]]; then
+    [[ $path == 'backend/README.md#identity-sessions-and-access' ]] || exit 1
+    grep -Fxq '## Identity, sessions and access' "$repo/backend/README.md"
+  fi
 done <<< "$links"
 sed -n '/^dc() (/,/^)/p' "$R/single-host-compose.md" > dc.sh
 source ./dc.sh

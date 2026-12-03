@@ -108,7 +108,17 @@ func (s *WorkspaceHelperArtifactService) Upload(ctx context.Context, capabilityT
 	if artifactType == "" {
 		artifactType = domain.InferArtifactType(collected.LogicalPath, collected.ContentType)
 	}
-	_, createErr := s.artifacts.Create(ctx, domain.BuildArtifact{ID: collected.GeneratedID, BuildID: job.BuildID, StepID: persistedStepID, Name: declaration.Name, LogicalPath: collected.LogicalPath, ArtifactType: artifactType, StorageKey: collected.StorageKey, StorageProvider: s.provider, SizeBytes: collected.SizeBytes, ContentType: collected.ContentType, ChecksumSHA256: collected.ChecksumSHA256, TargetPlatform: declaration.Platform, CreatedAt: time.Now().UTC()})
+	capability, authErr := s.capabilities.Authorize(ctx, capabilityToken, executionJobID, podUID, domain.WorkspaceHelperRoleArtifactCollect)
+	if authErr != nil {
+		return authErr
+	}
+	fenced, ok := s.artifacts.(interface {
+		CreateIfClaimed(context.Context, domain.BuildArtifact, string, string) (domain.BuildArtifact, error)
+	})
+	if !ok {
+		return errors.New("artifact repository lacks claim-conditional publication")
+	}
+	_, createErr := fenced.CreateIfClaimed(ctx, domain.BuildArtifact{ID: collected.GeneratedID, BuildID: job.BuildID, StepID: persistedStepID, Name: declaration.Name, LogicalPath: collected.LogicalPath, ArtifactType: artifactType, StorageKey: collected.StorageKey, StorageProvider: s.provider, SizeBytes: collected.SizeBytes, ContentType: collected.ContentType, ChecksumSHA256: collected.ChecksumSHA256, TargetPlatform: declaration.Platform, CreatedAt: time.Now().UTC()}, executionJobID, capability.ClaimDigest)
 	if errors.Is(createErr, repository.ErrArtifactConflict) {
 		return nil
 	}

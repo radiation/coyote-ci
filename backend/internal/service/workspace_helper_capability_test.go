@@ -56,6 +56,43 @@ func TestWorkspaceHelperCapabilityServiceExchangeAndAuthorize(t *testing.T) {
 	}
 }
 
+func TestWorkspaceHelperCapabilityReclaimsBoundWorkload(t *testing.T) {
+	now := time.Date(2026, time.September, 2, 12, 0, 0, 0, time.UTC)
+	jobs := &workspaceHelperExecutionJobs{job: activeWorkspaceHelperJob(now)}
+	identity := &workspaceHelperIdentityVerifier{identity: verifiedWorkspaceHelperIdentity("pod-1", "claim")}
+	svc, err := NewWorkspaceHelperCapabilityService(jobs, identity, strings.Repeat("a", 32))
+	if err != nil {
+		t.Fatal(err)
+	}
+	svc.now = func() time.Time { return now }
+	request := domain.WorkspaceHelperCapability{ExecutionJobID: "job-1", PodUID: "pod-1", Role: domain.WorkspaceHelperRolePublish}
+	old, _, issueErr := svc.Exchange(t.Context(), "projected", request)
+	if issueErr != nil {
+		t.Fatal(issueErr)
+	}
+	expired := now.Add(-time.Second)
+	jobs.job.ClaimExpiresAt = &expired
+	if _, _, gapErr := svc.Exchange(t.Context(), "projected", request); !errors.Is(gapErr, repository.ErrWorkloadLeaseTransition) {
+		t.Fatal(gapErr)
+	}
+	newClaim, live := "next", now.Add(time.Minute)
+	jobs.job.ClaimToken, jobs.job.ClaimExpiresAt = &newClaim, &live
+	if _, staleErr := svc.Authorize(t.Context(), old, "job-1", "pod-1", request.Role); !errors.Is(staleErr, repository.ErrWorkloadLeaseTransition) {
+		t.Fatal(staleErr)
+	}
+	fresh, capability, freshErr := svc.Exchange(t.Context(), "projected", request)
+	if freshErr != nil || fresh == old || capability.ClaimDigest != domain.ExecutionJobClaimDigest(newClaim) {
+		t.Fatal(freshErr)
+	}
+	if _, authErr := svc.Authorize(t.Context(), fresh, "job-1", "pod-1", request.Role); authErr != nil {
+		t.Fatal(authErr)
+	}
+	jobs.job.Status = domain.ExecutionJobStatusCanceled
+	if _, _, cancelErr := svc.Exchange(t.Context(), "projected", request); !errors.Is(cancelErr, ErrWorkspaceHelperUnauthorized) {
+		t.Fatal(cancelErr)
+	}
+}
+
 func TestWorkspaceHelperCapabilityServiceExchangeRejectsIdentityAndExecutionState(t *testing.T) {
 	now := time.Date(2026, time.September, 2, 12, 0, 0, 0, time.UTC)
 	request := domain.WorkspaceHelperCapability{ExecutionJobID: "job-1", PodUID: "pod-1", Role: domain.WorkspaceHelperRolePrepare}
@@ -192,7 +229,7 @@ func activeWorkspaceHelperJob(now time.Time) domain.ExecutionJob {
 }
 
 func verifiedWorkspaceHelperIdentity(podUID string, claimToken string) VerifiedWorkloadIdentity {
-	return VerifiedWorkloadIdentity{ExecutionJobID: "job-1", PodUID: podUID, ClaimDigest: domain.ExecutionJobClaimDigest(claimToken)}
+	return VerifiedWorkloadIdentity{Namespace: "ci", JobUID: "job-uid", ExecutionJobID: "job-1", PodUID: podUID, ClaimDigest: domain.ExecutionJobClaimDigest(claimToken)}
 }
 
 type workspaceHelperIdentityVerifier struct {
@@ -205,8 +242,20 @@ func (v *workspaceHelperIdentityVerifier) VerifyWorkspaceHelper(context.Context,
 }
 
 type workspaceHelperExecutionJobs struct {
-	job domain.ExecutionJob
-	err error
+	binding repository.WorkloadBinding
+	job     domain.ExecutionJob
+	err     error
+}
+
+func (r *workspaceHelperExecutionJobs) BindWorkload(_ context.Context, _ string, binding repository.WorkloadBinding, launch string) (string, error) {
+	if r.err != nil {
+		return "", r.err
+	}
+	digest, err := repository.WorkloadClaim(r.job, r.binding, binding, launch, time.Date(2026, time.September, 2, 12, 0, 0, 0, time.UTC))
+	if err == nil {
+		r.binding = binding
+	}
+	return digest, err
 }
 
 func (r *workspaceHelperExecutionJobs) GetJobByID(context.Context, string) (domain.ExecutionJob, error) {

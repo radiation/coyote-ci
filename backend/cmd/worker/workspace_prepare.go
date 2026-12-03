@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"os"
 	"strings"
+	"time"
 
 	"github.com/radiation/coyote-ci/backend/internal/api"
 	"github.com/radiation/coyote-ci/backend/internal/domain"
@@ -22,6 +23,35 @@ const (
 	workspaceHelperPodUID         = "COYOTE_WORKSPACE_HELPER_POD_UID"
 	workspaceHelperDestination    = "COYOTE_WORKSPACE_DESTINATION"
 )
+
+var errLeaseTransition = errors.New("execution claim transition")
+
+func retryHelperOperation(ctx context.Context, operation func(context.Context) error) error {
+	err := operation(ctx)
+	if !errors.Is(err, errLeaseTransition) {
+		return err
+	}
+	retryCtx, cancel := context.WithTimeout(ctx, 90*time.Second)
+	defer cancel()
+	for delay := 250 * time.Millisecond; ; delay = min(delay*2, 4*time.Second) {
+		select {
+		case <-retryCtx.Done():
+			return retryCtx.Err()
+		case <-time.After(delay):
+		}
+		err = operation(retryCtx)
+		if !errors.Is(err, errLeaseTransition) {
+			return err
+		}
+	}
+}
+
+func helperHTTPError(operation string, status int) error {
+	if status == http.StatusTooEarly {
+		return errLeaseTransition
+	}
+	return fmt.Errorf("%s returned HTTP %d", operation, status)
+}
 
 func runWorkspacePrepare(ctx context.Context) error {
 	apiURL := strings.TrimRight(strings.TrimSpace(os.Getenv(workspaceHelperAPIURL)), "/")
@@ -68,7 +98,7 @@ func exchangeWorkspaceCapability(ctx context.Context, apiURL string, projectedTo
 	}
 	defer func() { _ = response.Body.Close() }()
 	if response.StatusCode != http.StatusOK && response.StatusCode != http.StatusCreated {
-		return "", fmt.Errorf("workspace capability exchange returned HTTP %d", response.StatusCode)
+		return "", helperHTTPError("workspace capability exchange", response.StatusCode)
 	}
 	var responsePayload struct {
 		Data api.WorkspaceHelperCapabilityExchangeResponse `json:"data"`
@@ -99,7 +129,7 @@ func downloadAndRestoreWorkspace(ctx context.Context, apiURL string, capability 
 	}
 	defer func() { _ = response.Body.Close() }()
 	if response.StatusCode != http.StatusOK {
-		return fmt.Errorf("workspace prepare returned HTTP %d", response.StatusCode)
+		return helperHTTPError("workspace prepare", response.StatusCode)
 	}
 	digest := strings.TrimSpace(response.Header.Get("Content-Digest"))
 	if response.ContentLength < 0 || digest == "" {

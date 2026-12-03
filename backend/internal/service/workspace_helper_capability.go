@@ -25,6 +25,8 @@ var (
 )
 
 type VerifiedWorkloadIdentity struct {
+	Namespace      string
+	JobUID         string
 	ExecutionJobID string
 	PodUID         string
 	ClaimDigest    string
@@ -62,15 +64,21 @@ func (s *WorkspaceHelperCapabilityService) Exchange(ctx context.Context, project
 	if err != nil || identity.ExecutionJobID != requested.ExecutionJobID || identity.PodUID != requested.PodUID {
 		return "", domain.WorkspaceHelperCapability{}, ErrWorkspaceHelperUnauthorized
 	}
-	job, activeExecutionErr := s.validateActiveExecution(ctx, requested.ExecutionJobID)
-	if activeExecutionErr != nil {
-		return "", domain.WorkspaceHelperCapability{}, activeExecutionErr
+	binder, ok := s.executionJobs.(interface {
+		BindWorkload(context.Context, string, repository.WorkloadBinding, string) (string, error)
+	})
+	if !ok {
+		return "", domain.WorkspaceHelperCapability{}, errors.New("execution repository lacks workload binding")
 	}
-	if identity.ClaimDigest != domain.ExecutionJobClaimDigest(*job.ClaimToken) {
+	digest, bindErr := binder.BindWorkload(ctx, requested.ExecutionJobID, repository.WorkloadBinding{Namespace: identity.Namespace, JobUID: identity.JobUID, PodUID: identity.PodUID}, identity.ClaimDigest)
+	if errors.Is(bindErr, repository.ErrWorkloadDenied) || errors.Is(bindErr, repository.ErrExecutionJobNotFound) {
 		return "", domain.WorkspaceHelperCapability{}, ErrWorkspaceHelperUnauthorized
 	}
+	if bindErr != nil {
+		return "", domain.WorkspaceHelperCapability{}, bindErr
+	}
 	capability := requested
-	capability.ClaimDigest = domain.ExecutionJobClaimDigest(*job.ClaimToken)
+	capability.ClaimDigest = digest
 	capability.ExpiresAt = s.now().UTC().Add(workspaceHelperCapabilityLifetime)
 	token, err := s.sign(capability)
 	if err != nil {
@@ -92,7 +100,7 @@ func (s *WorkspaceHelperCapabilityService) Authorize(ctx context.Context, token 
 		return domain.WorkspaceHelperCapability{}, activeExecutionErr
 	}
 	if !hmac.Equal([]byte(capability.ClaimDigest), []byte(domain.ExecutionJobClaimDigest(*job.ClaimToken))) {
-		return domain.WorkspaceHelperCapability{}, ErrWorkspaceHelperUnauthorized
+		return domain.WorkspaceHelperCapability{}, errors.Join(ErrWorkspaceHelperUnauthorized, repository.ErrWorkloadLeaseTransition)
 	}
 	return capability, nil
 }
@@ -105,8 +113,11 @@ func (s *WorkspaceHelperCapabilityService) validateActiveExecution(ctx context.C
 		}
 		return domain.ExecutionJob{}, err
 	}
-	if job.Status != domain.ExecutionJobStatusRunning || job.ClaimToken == nil || job.ClaimExpiresAt == nil || !job.ClaimExpiresAt.After(s.now().UTC()) {
+	if job.Status != domain.ExecutionJobStatusRunning {
 		return domain.ExecutionJob{}, ErrWorkspaceHelperUnauthorized
+	}
+	if job.ClaimToken == nil || job.ClaimExpiresAt == nil || !job.ClaimExpiresAt.After(s.now().UTC()) {
+		return domain.ExecutionJob{}, errors.Join(ErrWorkspaceHelperUnauthorized, repository.ErrWorkloadLeaseTransition)
 	}
 	return job, nil
 }

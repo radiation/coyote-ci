@@ -63,7 +63,7 @@ func collectPodArtifacts(ctx context.Context, buildSucceeded bool) error {
 	}
 	defer func() { _ = response.Body.Close() }()
 	if response.StatusCode != http.StatusOK {
-		return fmt.Errorf("artifact plan returned HTTP %d", response.StatusCode)
+		return helperHTTPError("artifact plan", response.StatusCode)
 	}
 	var payload struct {
 		Data struct {
@@ -139,7 +139,7 @@ func uploadArtifactScope(ctx context.Context, apiURL, capability, executionJobID
 			_, _ = io.Copy(io.Discard, uploadResponse.Body)
 			_ = uploadResponse.Body.Close()
 			if uploadResponse.StatusCode != http.StatusNoContent {
-				return fmt.Errorf("artifact upload returned HTTP %d", uploadResponse.StatusCode)
+				return helperHTTPError("artifact upload", uploadResponse.StatusCode)
 			}
 			return nil
 		}()

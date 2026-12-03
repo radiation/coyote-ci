@@ -16,6 +16,7 @@ import (
 func TestArtifactBuildTransaction(t *testing.T) {
 	db := openNotificationIntegrationDB(t)
 	t.Cleanup(func() { closeNotificationIntegrationDB(t, db) })
+	t.Run("workload registration and artifact claim fence", func(t *testing.T) { testWorkloadTransactions(t, db) })
 	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
 	defer cancel()
 	producer := createNotificationIntegrationBuild(t, db, context.Background())
@@ -296,5 +297,124 @@ func TestArtifactBuildTransaction(t *testing.T) {
 	jobs, listErr := NewExecutionJobRepository(db).GetJobsByBuildID(ctx, linked.ID)
 	if listErr != nil || len(jobs) != 2 || len(jobs[1].DependsOnNodeIDs) != 1 || jobs[1].DependsOnNodeIDs[0] != "compile" {
 		t.Fatalf("missing job dependency: %+v %v", jobs, listErr)
+	}
+}
+
+func testWorkloadTransactions(t *testing.T, db *sql.DB) {
+	ctx, cancel := context.WithTimeout(t.Context(), 15*time.Second)
+	defer cancel()
+	build := createNotificationIntegrationBuild(t, db, context.Background())
+	execution, step, claim := uuid.NewString(), uuid.NewString(), uuid.NewString()
+	if _, err := db.ExecContext(ctx, `INSERT INTO build_steps(id,build_id,step_index,name,command,status) VALUES ($1,$2,0,'test','true','running')`, step, build); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.ExecContext(ctx, `INSERT INTO build_jobs(id,build_id,step_id,name,step_index,status,image,working_dir,command_json,source_commit_sha,resolved_spec_json,created_at,claim_token,claim_expires_at) VALUES ($1,$2,$3,'test',0,'running','test','.','[]','test','{}',now(),$4,now()+interval '1 hour')`, execution, build, step, claim); err != nil {
+		t.Fatal(err)
+	}
+	digest := domain.ExecutionJobClaimDigest(claim)
+	lock := func() (*sql.Tx, int) {
+		t.Helper()
+		tx, err := db.BeginTx(ctx, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { _ = tx.Rollback() })
+		var pid int
+		if lockErr := tx.QueryRowContext(ctx, `SELECT pg_backend_pid() FROM build_jobs WHERE id=$1 FOR UPDATE`, execution).Scan(&pid); lockErr != nil {
+			t.Fatal(lockErr)
+		}
+		return tx, pid
+	}
+	waitFor := func(pid, count int) {
+		t.Helper()
+		for {
+			var waiting int
+			err := db.QueryRowContext(ctx, `WITH RECURSIVE blocked(pid) AS (SELECT $1::integer UNION SELECT a.pid FROM pg_stat_activity a JOIN blocked b ON b.pid=ANY(pg_blocking_pids(a.pid))) SELECT count(*)-1 FROM blocked`, pid).Scan(&waiting)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if waiting >= count {
+				return
+			}
+		}
+	}
+	jobs := NewExecutionJobRepository(db)
+	first := repository.WorkloadBinding{Namespace: "ci", JobUID: uuid.NewString(), PodUID: uuid.NewString()}
+	second := first
+	second.PodUID = uuid.NewString()
+	tx, pid := lock()
+	results := make(chan error, 2)
+	for _, candidate := range []repository.WorkloadBinding{first, second} {
+		go func() { _, err := jobs.BindWorkload(ctx, execution, candidate, digest); results <- err }()
+	}
+	waitFor(pid, 2)
+	if err := tx.Commit(); err != nil {
+		t.Fatal(err)
+	}
+	wins := 0
+	for range 2 {
+		err := <-results
+		if err == nil {
+			wins++
+		} else if !errors.Is(err, repository.ErrWorkloadDenied) {
+			t.Fatal(err)
+		}
+	}
+	if wins != 1 {
+		t.Fatalf("registration winners: %d", wins)
+	}
+	var bound repository.WorkloadBinding
+	if err := db.QueryRowContext(ctx, `SELECT namespace,job_uid,pod_uid FROM execution_workload_bindings WHERE execution_job_id=$1`, execution).Scan(&bound.Namespace, &bound.JobUID, &bound.PodUID); err != nil {
+		t.Fatal(err)
+	}
+	if bound != first && bound != second {
+		t.Fatal(bound)
+	}
+	foreign := bound
+	foreign.JobUID = uuid.NewString()
+	if _, err := jobs.BindWorkload(ctx, execution, foreign, digest); !errors.Is(err, repository.ErrWorkloadDenied) {
+		t.Fatal(err)
+	}
+	for _, item := range []struct{ id, pod, code string }{{execution, uuid.NewString(), "23505"}, {uuid.NewString(), bound.PodUID, "23505"}, {uuid.NewString(), uuid.NewString(), "23503"}} {
+		_, err := db.ExecContext(ctx, `INSERT INTO execution_workload_bindings VALUES ($1,'ci',$2,$3)`, item.id, bound.JobUID, item.pod)
+		var state interface{ SQLState() string }
+		if !errors.As(err, &state) || state.SQLState() != item.code {
+			t.Fatalf("expected %s: %v", item.code, err)
+		}
+	}
+	publisher := NewArtifactRepository(db)
+	output := domain.BuildArtifact{ID: uuid.NewString(), BuildID: build, LogicalPath: "out", StorageKey: "out", SizeBytes: 1, CreatedAt: time.Now().UTC()}
+	next := uuid.NewString()
+	for _, commitRotation := range []bool{true, false} {
+		tx, pid = lock()
+		if _, err := tx.ExecContext(ctx, `UPDATE build_jobs SET claim_token=$2 WHERE id=$1`, execution, next); err != nil {
+			t.Fatal(err)
+		}
+		go func() { _, err := publisher.CreateIfClaimed(ctx, output, execution, digest); results <- err }()
+		waitFor(pid, 1)
+		if commitRotation {
+			if err := tx.Commit(); err != nil {
+				t.Fatal(err)
+			}
+			if err := <-results; !errors.Is(err, repository.ErrWorkloadLeaseTransition) {
+				t.Fatal(err)
+			}
+			var count int
+			if err := db.QueryRowContext(ctx, `SELECT count(*) FROM build_artifacts WHERE build_id=$1`, build).Scan(&count); err != nil || count != 0 {
+				t.Fatal(count, err)
+			}
+			digest = domain.ExecutionJobClaimDigest(next)
+			next = uuid.NewString()
+		} else {
+			if err := tx.Rollback(); err != nil {
+				t.Fatal(err)
+			}
+			if err := <-results; err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	if got, err := jobs.BindWorkload(ctx, execution, bound, domain.ExecutionJobClaimDigest(claim)); err != nil || got != digest {
+		t.Fatal(got, err)
 	}
 }

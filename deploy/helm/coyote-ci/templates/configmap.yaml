@@ -21,6 +21,7 @@ data:
   SESSION_COOKIE_SAME_SITE: lax
   COYOTE_PUBLIC_URL: {{ .Values.auth.publicURL | quote }}
   COYOTE_WORKSPACE_HELPER_ENABLED: "true"
+  WORKER_KUBERNETES_NAMESPACE: {{ .Values.executionNamespace | quote }}
   COYOTE_WORKSPACE_HELPER_SERVICE_ACCOUNT: {{ .Values.serviceAccounts.workspaceHelperName | quote }}
   COYOTE_KUBERNETES_CACHE_HELPER_ENABLED: "true"
   COYOTE_KUBERNETES_ARTIFACT_HELPER_ENABLED: "true"

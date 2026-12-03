@@ -120,6 +120,9 @@ func (h *WorkspaceHelperHandler) ExchangeCapability(w http.ResponseWriter, r *ht
 	capability := domain.WorkspaceHelperCapability{ExecutionJobID: strings.TrimSpace(request.ExecutionJobID), PodUID: strings.TrimSpace(request.PodUID), Role: domain.WorkspaceHelperRole(strings.TrimSpace(request.Role))}
 	token, issued, err := h.capabilities.Exchange(r.Context(), projectedToken, capability)
 	if err != nil {
+		if writeLeaseTransition(w, err) {
+			return
+		}
 		if errors.Is(err, service.ErrWorkspaceHelperUnauthorized) || errors.Is(err, service.ErrWorkspaceHelperCapabilityMalformed) {
 			log.Printf("WARN workspace helper capability denied execution_job_id=%s pod_uid=%s role=%s", capability.ExecutionJobID, capability.PodUID, capability.Role)
 			writeErrorJSON(w, http.StatusUnauthorized, "unauthorized", "workspace helper authorization failed")
@@ -150,6 +153,9 @@ func (h *WorkspaceHelperHandler) PrepareWorkspace(w http.ResponseWriter, r *http
 	}
 	prepared, openErr := h.prepare.Open(r.Context(), capability, strings.TrimSpace(request.ExecutionJobID), strings.TrimSpace(request.PodUID))
 	if openErr != nil {
+		if writeLeaseTransition(w, openErr) {
+			return
+		}
 		if errors.Is(openErr, service.ErrWorkspaceHelperUnauthorized) {
 			writeErrorJSON(w, http.StatusUnauthorized, "unauthorized", "workspace helper authorization failed")
 			return
@@ -206,6 +212,9 @@ func (h *WorkspaceHelperHandler) PublishWorkspace(w http.ResponseWriter, r *http
 	podUID := strings.TrimSpace(r.Header.Get("Coyote-Pod-UID"))
 	published, publishErr := h.publish.Publish(r.Context(), capability, executionJobID, podUID, r.Body)
 	if publishErr != nil {
+		if writeLeaseTransition(w, publishErr) {
+			return
+		}
 		if errors.Is(publishErr, service.ErrWorkspaceHelperUnauthorized) || errors.Is(publishErr, repository.ErrWorkspaceRevisionStaleClaim) {
 			if errors.Is(publishErr, repository.ErrWorkspaceRevisionStaleClaim) {
 				log.Printf("WARN workspace publish rejected for stale claim execution_job_id=%s pod_uid=%s", executionJobID, podUID)
@@ -446,6 +455,9 @@ func (h *WorkspaceHelperHandler) UploadArtifact(w http.ResponseWriter, r *http.R
 }
 
 func handleWorkspaceArtifactError(w http.ResponseWriter, err error) {
+	if writeLeaseTransition(w, err) {
+		return
+	}
 	if errors.Is(err, service.ErrWorkspaceHelperUnauthorized) {
 		writeErrorJSON(w, http.StatusUnauthorized, "unauthorized", "workspace helper authorization failed")
 		return
@@ -473,6 +485,9 @@ func (r *uploadLimitReader) Read(buffer []byte) (int, error) {
 }
 
 func handleWorkspaceCacheError(w http.ResponseWriter, err error) {
+	if writeLeaseTransition(w, err) {
+		return
+	}
 	if errors.Is(err, service.ErrWorkspaceHelperUnauthorized) {
 		writeErrorJSON(w, http.StatusUnauthorized, "unauthorized", "workspace helper authorization failed")
 		return
@@ -487,6 +502,14 @@ func handleWorkspaceCacheError(w http.ResponseWriter, err error) {
 	}
 	log.Printf("ERROR workspace cache operation failed: %v", err)
 	writeErrorJSON(w, http.StatusInternalServerError, "internal_error", "workspace cache operation failed")
+}
+
+func writeLeaseTransition(w http.ResponseWriter, err error) bool {
+	if !errors.Is(err, repository.ErrWorkloadLeaseTransition) {
+		return false
+	}
+	writeErrorJSON(w, http.StatusTooEarly, "execution_claim_transition", "execution ownership changed; exchange a fresh helper capability")
+	return true
 }
 
 func bearerToken(r *http.Request) (string, bool) {

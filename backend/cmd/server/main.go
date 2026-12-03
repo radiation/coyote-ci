@@ -468,7 +468,7 @@ func databaseConfigError(err error) string {
 
 func newWorkspaceHelperHandler(cfg config.Config, executionJobs repository.ExecutionJobRepository) (*handler.WorkspaceHelperHandler, error) {
 	return newWorkspaceHelperHandlerWithVerifier(cfg, executionJobs, func(kubeconfig string, serviceAccount string) (service.WorkloadIdentityVerifier, error) {
-		return kubernetesexec.NewWorkloadIdentityVerifier(kubeconfig, serviceAccount)
+		return kubernetesexec.NewWorkloadIdentityVerifier(kubeconfig, serviceAccount, cfg.WorkerKubernetesNamespace)
 	})
 }
 

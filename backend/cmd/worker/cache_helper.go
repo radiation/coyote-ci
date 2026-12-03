@@ -387,6 +387,9 @@ func cacheHelperHTTPError(operation string, response *http.Response) error {
 		return fmt.Errorf("cache %s received no HTTP response", operation)
 	}
 	message := fmt.Sprintf("cache %s returned HTTP %d", operation, response.StatusCode)
+	if response.StatusCode == http.StatusTooEarly {
+		return errLeaseTransition
+	}
 	contentType := strings.ToLower(response.Header.Get("Content-Type"))
 	if response.Body == nil || (!strings.HasPrefix(contentType, "application/json") && !strings.HasPrefix(contentType, "text/")) {
 		return errors.New(message)
