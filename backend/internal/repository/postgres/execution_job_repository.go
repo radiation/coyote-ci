@@ -21,6 +21,45 @@ func NewExecutionJobRepository(db *sql.DB) *ExecutionJobRepository {
 	return &ExecutionJobRepository{db: db}
 }
 
+func (r *ExecutionJobRepository) BindWorkload(ctx context.Context, jobID string, identity repository.WorkloadBinding, launchDigest string) (string, error) {
+	tx, err := r.db.BeginTx(ctx, nil)
+	if err != nil {
+		return "", err
+	}
+	defer func() { _ = tx.Rollback() }()
+	var job domain.ExecutionJob
+	err = tx.QueryRowContext(ctx, `SELECT status, claim_token, claim_expires_at FROM build_jobs WHERE id=$1 FOR UPDATE`, jobID).Scan(&job.Status, &job.ClaimToken, &job.ClaimExpiresAt)
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", repository.ErrWorkloadDenied
+	}
+	if err != nil {
+		return "", err
+	}
+	var existing repository.WorkloadBinding
+	err = tx.QueryRowContext(ctx, `SELECT namespace, job_uid, pod_uid FROM execution_workload_bindings WHERE execution_job_id=$1`, jobID).Scan(&existing.Namespace, &existing.JobUID, &existing.PodUID)
+	if err != nil && !errors.Is(err, sql.ErrNoRows) {
+		return "", err
+	}
+	digest, claimErr := repository.WorkloadClaim(job, existing, identity, launchDigest, time.Now())
+	if claimErr != nil {
+		return "", claimErr
+	}
+	if existing == (repository.WorkloadBinding{}) {
+		result, insertErr := tx.ExecContext(ctx, `INSERT INTO execution_workload_bindings (execution_job_id, namespace, job_uid, pod_uid) VALUES ($1,$2,$3,$4) ON CONFLICT DO NOTHING`, jobID, identity.Namespace, identity.JobUID, identity.PodUID)
+		if insertErr != nil {
+			return "", insertErr
+		}
+		count, countErr := result.RowsAffected()
+		if countErr != nil {
+			return "", countErr
+		}
+		if count != 1 {
+			return "", repository.ErrWorkloadDenied
+		}
+	}
+	return digest, tx.Commit()
+}
+
 func (r *ExecutionJobRepository) CreateJobsForBuild(ctx context.Context, jobs []domain.ExecutionJob) ([]domain.ExecutionJob, error) {
 	if len(jobs) == 0 {
 		return []domain.ExecutionJob{}, nil

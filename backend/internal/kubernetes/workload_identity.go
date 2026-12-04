@@ -32,11 +32,12 @@ type workloadIdentityClient interface {
 }
 
 type WorkloadIdentityVerifier struct {
+	expectedNamespace      string
 	client                 workloadIdentityClient
 	expectedServiceAccount string
 }
 
-func NewWorkloadIdentityVerifier(kubeconfig string, expectedServiceAccount string) (*WorkloadIdentityVerifier, error) {
+func NewWorkloadIdentityVerifier(kubeconfig string, expectedServiceAccount string, namespace string) (*WorkloadIdentityVerifier, error) {
 	config, err := kubernetesConfig(kubeconfig)
 	if err != nil {
 		return nil, err
@@ -45,14 +46,14 @@ func NewWorkloadIdentityVerifier(kubeconfig string, expectedServiceAccount strin
 	if err != nil {
 		return nil, err
 	}
-	return NewWorkloadIdentityVerifierWithClient(&workloadIdentityClientset{client: client}, expectedServiceAccount)
+	return NewWorkloadIdentityVerifierWithClient(&workloadIdentityClientset{client: client}, expectedServiceAccount, namespace)
 }
 
-func NewWorkloadIdentityVerifierWithClient(client workloadIdentityClient, expectedServiceAccount string) (*WorkloadIdentityVerifier, error) {
-	if client == nil || strings.TrimSpace(expectedServiceAccount) == "" {
+func NewWorkloadIdentityVerifierWithClient(client workloadIdentityClient, expectedServiceAccount string, namespace string) (*WorkloadIdentityVerifier, error) {
+	if client == nil || strings.TrimSpace(expectedServiceAccount) == "" || strings.TrimSpace(namespace) == "" {
 		return nil, errors.New("workload identity verifier requires client and service account")
 	}
-	return &WorkloadIdentityVerifier{client: client, expectedServiceAccount: strings.TrimSpace(expectedServiceAccount)}, nil
+	return &WorkloadIdentityVerifier{client: client, expectedServiceAccount: strings.TrimSpace(expectedServiceAccount), expectedNamespace: strings.TrimSpace(namespace)}, nil
 }
 
 func (v *WorkloadIdentityVerifier) VerifyWorkspaceHelper(ctx context.Context, token string, executionJobID string, podUID string, role domain.WorkspaceHelperRole) (service.VerifiedWorkloadIdentity, error) {
@@ -67,7 +68,7 @@ func (v *WorkloadIdentityVerifier) VerifyWorkspaceHelper(ctx context.Context, to
 	namespace, serviceAccountOK := serviceAccountNamespace(review.Status.User.Username, v.expectedServiceAccount)
 	podName := tokenExtra(review.Status.User.Extra, "authentication.kubernetes.io/pod-name")
 	tokenPodUID := tokenExtra(review.Status.User.Extra, "authentication.kubernetes.io/pod-uid")
-	if !serviceAccountOK || podName == "" || tokenPodUID != strings.TrimSpace(podUID) {
+	if !serviceAccountOK || namespace != v.expectedNamespace || podName == "" || tokenPodUID != strings.TrimSpace(podUID) {
 		return service.VerifiedWorkloadIdentity{}, ErrWorkloadIdentityUnauthorized
 	}
 	pod, err := v.client.GetPod(ctx, namespace, podName)
@@ -78,7 +79,11 @@ func (v *WorkloadIdentityVerifier) VerifyWorkspaceHelper(ctx context.Context, to
 	if claimDigest == "" {
 		return service.VerifiedWorkloadIdentity{}, ErrWorkloadIdentityUnauthorized
 	}
-	return service.VerifiedWorkloadIdentity{ExecutionJobID: strings.TrimSpace(executionJobID), PodUID: tokenPodUID, ClaimDigest: claimDigest}, nil
+	owner := metav1.GetControllerOf(pod)
+	if pod.Namespace != namespace || owner == nil || owner.APIVersion != "batch/v1" || owner.Kind != "Job" || owner.Name != jobName(executionJobID) || owner.UID == "" {
+		return service.VerifiedWorkloadIdentity{}, ErrWorkloadIdentityUnauthorized
+	}
+	return service.VerifiedWorkloadIdentity{Namespace: namespace, JobUID: string(owner.UID), ExecutionJobID: strings.TrimSpace(executionJobID), PodUID: tokenPodUID, ClaimDigest: claimDigest}, nil
 }
 
 func workspaceHelperAudience(role domain.WorkspaceHelperRole) (string, error) {

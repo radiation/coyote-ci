@@ -13,6 +13,78 @@ import (
 	"github.com/radiation/coyote-ci/backend/internal/repository"
 )
 
+func TestBindWorkloadTransaction(t *testing.T) {
+	identity := repository.WorkloadBinding{Namespace: "ci", JobUID: "job", PodUID: "pod"}
+	for _, scenario := range []string{"register", "adopt", "wrong owner", "unbound stale", "unique conflict", "gap", "terminal", "query error", "binding error", "insert error"} {
+		t.Run(scenario, func(t *testing.T) {
+			db, mock, err := sqlmock.New()
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer func() { _ = db.Close() }()
+			mock.ExpectBegin()
+			expires := time.Now().Add(time.Minute)
+			if scenario == "gap" {
+				expires = time.Now().Add(-time.Minute)
+			}
+			state := "running"
+			if scenario == "terminal" {
+				state = "success"
+			}
+			jobQuery := mock.ExpectQuery("SELECT status, claim_token, claim_expires_at .* FOR UPDATE").WithArgs("execution")
+			if scenario == "query error" {
+				jobQuery.WillReturnError(sql.ErrNoRows)
+			} else {
+				jobQuery.WillReturnRows(sqlmock.NewRows([]string{"status", "claim", "expiry"}).AddRow(state, "current", expires))
+				rows := sqlmock.NewRows([]string{"namespace", "job_uid", "pod_uid"})
+				switch scenario {
+				case "adopt", "gap":
+					rows.AddRow("ci", "job", "pod")
+				case "wrong owner":
+					rows.AddRow("ci", "recreated", "pod")
+				}
+				query := mock.ExpectQuery("SELECT namespace, job_uid, pod_uid")
+				if scenario == "binding error" {
+					query.WillReturnError(errors.New("unavailable"))
+				} else {
+					query.WillReturnRows(rows)
+				}
+			}
+			if scenario == "register" || scenario == "unique conflict" || scenario == "insert error" {
+				insert := mock.ExpectExec("INSERT INTO execution_workload_bindings").WithArgs("execution", "ci", "job", "pod")
+				switch scenario {
+				case "register":
+					insert.WillReturnResult(sqlmock.NewResult(0, 1))
+				case "unique conflict":
+					insert.WillReturnResult(sqlmock.NewResult(0, 0))
+				default:
+					insert.WillReturnError(errors.New("unavailable"))
+				}
+			}
+			ok := scenario == "register" || scenario == "adopt"
+			if ok {
+				mock.ExpectCommit()
+			} else {
+				mock.ExpectRollback()
+			}
+			launch := domain.ExecutionJobClaimDigest("current")
+			if scenario == "adopt" || scenario == "unbound stale" {
+				launch = "old"
+			}
+			got, bindErr := NewExecutionJobRepository(db).BindWorkload(t.Context(), "execution", identity, launch)
+			if ok != (bindErr == nil) || ok && got != domain.ExecutionJobClaimDigest("current") {
+				t.Fatal(got, bindErr)
+			}
+			if scenario == "gap" && !errors.Is(bindErr, repository.ErrWorkloadLeaseTransition) {
+				t.Fatal(bindErr)
+			}
+			if mockErr := mock.ExpectationsWereMet(); mockErr != nil {
+				t.Fatal(mockErr)
+			}
+		})
+	}
+}
+
 func TestExecutionJobRepository_CreateAndLookup(t *testing.T) {
 	db, mock, err := sqlmock.New()
 	if err != nil {

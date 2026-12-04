@@ -26,7 +26,13 @@ Download the exact file a build produced. Give it an immutable package version, 
 
 ![Successful Proof build showing the verify step and its recorded output](docs/images/build-proof.png)
 
-## Try Coyote on one host
+## Deployment options
+
+**[Kubernetes](deploy/helm/README.md)** is recommended for organizations that need independently scalable execution capacity and resilient production infrastructure. **[Docker Compose](deploy/docs/single-host-compose.md)** is the fastest way to get started and a supported production option for smaller installations on a dedicated host. Both share the same build, artifact and programmatic access model; neither is automatically highly available. See [production architecture and recovery](deploy/docs/production-architecture.md) for backend-specific limits.
+
+<a id="try-coyote-on-one-host"></a>
+
+## Quickstart: Docker Compose on one host
 
 Install the published [0.0.34 release](https://storage.googleapis.com/bryanchoate-coyote-ci-releases/releases/0.0.34.json) without cloning Coyote, building images or signing in to a registry. The installer comes from the exact source commit recorded in the release manifest.
 
@@ -85,6 +91,10 @@ build=$(coyote job run Proof --project demo --ref main --yes --json | jq -er '.r
 The [agent workflow guide](docs/guides/agent-workflows.md) covers failure logs, artifact downloads, REST and read-only MCP access.
 
 ## Where next?
+
+<a id="identity-sessions-and-rbac-v1"></a>
+
+For identity, sessions and role-based access, see [the backend identity guide](backend/README.md#identity-sessions-and-access).
 
 - [Getting started](docs/getting-started.md) and [user guides](docs/README.md)
 - [Dedicated-host Compose installation](deploy/docs/single-host-compose.md) or [Kubernetes deployment with Helm](deploy/helm/README.md)

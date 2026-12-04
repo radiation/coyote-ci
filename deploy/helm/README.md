@@ -11,7 +11,102 @@ provision a database, identity provider, cloud infrastructure, or credentials.
   settings are in [`gke-values.yaml`](gke-values.yaml); images come from a resolved
   release overlay. Recovery evidence and historical packages are archived outside Git.
 
-## Portable installation
+## Install published release 0.0.34
+
+Use a private working directory and a POSIX-compatible shell on macOS or Linux with `curl`, `jq`, `openssl`, `tar`, Helm with OCI support and `kubectl` pointed at the intended cluster. Confirm `kubectl config current-context` first. The chart does not declare a universal Helm/Kubernetes compatibility range. The optional GKE Cloud SQL native sidecar specifically requires Kubernetes 1.29+ with native sidecars enabled.
+
+### Get the release without a checkout
+
+Run the blocks in order in the same shell. The original V3 manifest for **0.0.34 only** records private build-artifact URLs. Use the public mirror below with the **recorded filename**, size and SHA-256. Do not send credentials or substitute another release's binary. This mirror rule is not a promise about future publications.
+
+```sh
+set -eu
+umask 077
+mkdir coyote-k8s-0.0.34 && cd coyote-k8s-0.0.34
+VERSION=0.0.34
+BASE=https://storage.googleapis.com/bryanchoate-coyote-ci-releases/releases
+mkdir -p store/releases bin
+M=store/releases/$VERSION.json
+curl -fsS "$BASE/$VERSION.json" -o "$M"
+sha256() { openssl dgst -sha256 -r "$1" | awk '{print $1}'; }
+test "$(sha256 "$M")" = 7eec7bb245e817ad565cee910c6bc5c4b6f8cfec2908735df37b67d888a3c8c1
+case "$(uname -s)" in Darwin) os=darwin;; Linux) os=linux;; *) exit 1;; esac
+case "$(uname -m)" in arm64|aarch64) arch=arm64;; x86_64) arch=amd64;; *) exit 1;; esac
+entry() { jq -er --arg p "$os-$arch" --arg k "$1" '.cli_artifacts[$p][$k]' "$M"; }
+archive=$(entry filename)
+test "$archive" = "coyote_${os}_${arch}.tar.gz"
+curl -fsS "$BASE/$VERSION/cli/$archive" -o "$archive"
+test "$(wc -c < "$archive" | tr -d ' ')" = "$(entry size)"
+test "$(sha256 "$archive")" = "$(entry sha256)"
+tar -xzf "$archive" -C bin coyote
+./bin/coyote release resolve --release "$VERSION" --release-source "$PWD/store" --output release-overlay.yaml
+commit=$(jq -er '.assembly.source.commit' "$M")
+curl -fsSL "https://raw.githubusercontent.com/radiation/coyote-ci/$commit/deploy/helm/examples/generic-values.yaml" -o generic-values.yaml
+CHART=$(jq -er '.helm.repository' "$M")
+test "$(jq -er '.helm.version' "$M")" = "$VERSION"
+```
+
+### Prepare the site
+
+Supply external PostgreSQL, a StorageClass or existing writable claim, registry access, a publicly trusted HTTPS OIDC issuer, the registered client, DNS, a TLS certificate and an ingress controller. The example uses the default StorageClass and one filesystem server. Set `storage.filesystem.existingClaim` for an operator-owned PVC instead. For other storage and identity choices see [filesystem persistence](#filesystem-persistence) and [PostgreSQL and Secrets](#postgresql-and-secrets).
+
+Set `CI_HOST`, `OIDC_ISSUER`, `OIDC_CLIENT_ID`, `ADMIN_EMAIL` and `INGRESS_CLASS` to site values. Register `https://$CI_HOST/auth/callback`. Prepare protected files `database-url` (full DB URL with DB TLS policy) and `oidc-client-secret` with exact values, no trailing newline. Keep and back up the generated keys; **do not regenerate on upgrade**. Use fresh namespaces or confirm ownership before using existing ones.
+
+```sh
+: "${CI_HOST:?}" "${OIDC_ISSUER:?}" "${OIDC_CLIENT_ID:?}" "${ADMIN_EMAIL:?}" "${INGRESS_CLASS:?}"
+COYOTE_NAMESPACE=coyote-control
+EXECUTION_NAMESPACE=coyote-execution
+kubectl create namespace "$COYOTE_NAMESPACE"
+kubectl create namespace "$EXECUTION_NAMESPACE"
+for ns in "$COYOTE_NAMESPACE" "$EXECUTION_NAMESPACE"; do
+  kubectl -n "$ns" create secret generic coyote-database --from-file=url=database-url
+done
+for key in session helper push; do openssl rand -hex 32 | tr -d '\n' > "$key"; done
+kubectl -n "$COYOTE_NAMESPACE" create secret generic coyote-runtime --from-file=session --from-file=helper --from-file=push
+kubectl -n "$COYOTE_NAMESPACE" create secret generic coyote-oidc --from-file=client-secret=oidc-client-secret
+jq -n --arg ns "$EXECUTION_NAMESPACE" --arg host "$CI_HOST" --arg issuer "$OIDC_ISSUER" \
+  --arg client "$OIDC_CLIENT_ID" --arg admin "$ADMIN_EMAIL" '{executionNamespace:$ns,
+  auth:{publicURL:("https://"+$host), bootstrapAdminEmails:$admin, oidc:{issuerURL:$issuer,
+  clientID:$client,redirectURL:("https://"+$host+"/auth/callback")}},
+  server:{extraEnvSecrets:{PUSH_EVENT_SECRET:{name:"coyote-runtime",key:"push"}}},
+  worker:{enabled:true,replicas:1,maxInFlightJobs:1}}' > site.json
+```
+
+### Install privately first
+
+The chart requires installer permissions in both namespaces and narrow cluster RBAC for TokenReview. Workers use a separate controller account, not the execution Pod's helper account. Keep the resolved release overlay **last**: it overrides the example digests and example schema target with the matching images and target `62`.
+
+```sh
+helm template coyote-ci "$CHART" --version "$VERSION" -n "$COYOTE_NAMESPACE" \
+  -f generic-values.yaml -f site.json -f release-overlay.yaml > rendered.yaml
+helm upgrade --install coyote-ci "$CHART" --version "$VERSION" -n "$COYOTE_NAMESPACE" \
+  -f generic-values.yaml -f site.json -f release-overlay.yaml --wait --timeout 15m
+kubectl -n "$COYOTE_NAMESPACE" get jobs,pods,pvc
+kubectl -n "$EXECUTION_NAMESPACE" rollout status deployment/coyote-kubernetes-worker
+```
+
+Check Helm's pulled digest against `.helm.digest` in the manifest. The blocking migration hook validates the target and Goose history before application rollout. Do not disable hooks or assume rollback reverses a migration. Check the [migration runbook](../docs/database-migrations.md) before upgrading an existing database.
+
+In a second terminal run `kubectl -n coyote-control port-forward svc/coyote-frontend 13000:3000`. Test the private service **before** creating ingress. OIDC alone does not protect push ingestion when `PUSH_EVENT_SECRET` is absent. Stop if either unauthenticated request is accepted; a parsing error is not proof of authentication.
+
+```sh
+curl -fsS http://127.0.0.1:13000/api/readyz
+test "$(curl -sS -o /dev/null -w '%{http_code}' http://127.0.0.1:13000/api/me)" = 401
+test "$(curl -sS -o /dev/null -w '%{http_code}' -H 'Content-Type: application/json' \
+  --data '{}' http://127.0.0.1:13000/api/events/push)" = 401
+```
+
+Install the certificate/key for `CI_HOST` as a TLS Secret named `coyote-tls` in the control namespace using your certificate manager. Point DNS at the controller, require HTTPS and have it replace forwarded headers. The frontend proxies `/api/` and `/auth/`; do not expose the private worker, MCP or database services. For a standard Kubernetes Ingress:
+
+```sh
+kubectl -n "$COYOTE_NAMESPACE" create ingress coyote-web --class="$INGRESS_CLASS" \
+  --rule="$CI_HOST/*=coyote-frontend:3000,tls=coyote-tls"
+curl -fsS "https://$CI_HOST/api/readyz"
+```
+
+Verify anonymous API and push denial again through HTTPS. Visit `/auth/login`, verify the bootstrap administrator in the UI and check **Workers** for a fresh heartbeat. [Run your first build](../../docs/getting-started.md), inspect step logs and compare the downloaded artifact to the expected bytes. A ready Pod alone does not prove execution or recovery. See [production architecture](../docs/production-architecture.md) to add worker slots and [operations](../docs/operations.md) for retention, restore and troubleshooting.
+
+## Portable configuration reference
 
 Start with `examples/generic-values.yaml`. It contains placeholder image digests
 and Secret references, never credentials. Supply real digest-pinned images,
@@ -175,7 +270,7 @@ The examples cover isolated and shared execution namespaces. They are render
 fixtures, not the current installation's values. New installations should use
 isolated execution namespaces and Helm-managed replicas.
 
-## First installation
+## GKE first installation
 
 For GKE integrations, provision external Cloud SQL, Secret Manager secrets,
 Workload Identity and IAM bindings, GCS buckets, OIDC, and optional Gateway

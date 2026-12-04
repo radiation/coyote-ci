@@ -4,6 +4,7 @@ import (
 	"context"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/radiation/coyote-ci/backend/internal/domain"
 	"github.com/radiation/coyote-ci/backend/internal/repository"
@@ -38,8 +39,31 @@ func (r *ArtifactRepository) SeedBuilds(builds ...domain.Build) {
 }
 
 func (r *ArtifactRepository) Create(_ context.Context, artifact domain.BuildArtifact) (domain.BuildArtifact, error) {
+	return r.create(artifact, "", "")
+}
+
+func (r *ArtifactRepository) CreateIfClaimed(_ context.Context, artifact domain.BuildArtifact, executionID, digest string) (domain.BuildArtifact, error) {
+	if executionID == "" || digest == "" || r.deliveries == nil || r.deliveries.jobs == nil {
+		return domain.BuildArtifact{}, repository.ErrWorkloadDenied
+	}
+	return r.create(artifact, executionID, digest)
+}
+
+func (r *ArtifactRepository) create(artifact domain.BuildArtifact, executionID, digest string) (domain.BuildArtifact, error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
+	if deliveries := r.deliveries; deliveries != nil {
+		deliveries.mu.Lock()
+		defer deliveries.mu.Unlock()
+		if executionID != "" {
+			deliveries.jobs.mu.RLock()
+			defer deliveries.jobs.mu.RUnlock()
+			job := deliveries.jobs.jobsByID[executionID]
+			if job.BuildID != artifact.BuildID || job.Status != domain.ExecutionJobStatusRunning || job.ClaimToken == nil || job.ClaimExpiresAt == nil || !job.ClaimExpiresAt.After(time.Now()) || domain.ExecutionJobClaimDigest(*job.ClaimToken) != digest {
+				return domain.BuildArtifact{}, repository.ErrWorkloadLeaseTransition
+			}
+		}
+	}
 
 	for _, existing := range r.artifacts {
 		if existing.ID == artifact.ID {
@@ -58,8 +82,6 @@ func (r *ArtifactRepository) Create(_ context.Context, artifact domain.BuildArti
 		}
 	}
 	if deliveries := r.deliveries; deliveries != nil {
-		deliveries.mu.Lock()
-		defer deliveries.mu.Unlock()
 		deliveries.consumers.mu.RLock()
 		defer deliveries.consumers.mu.RUnlock()
 		deliveries.builds.mu.RLock()

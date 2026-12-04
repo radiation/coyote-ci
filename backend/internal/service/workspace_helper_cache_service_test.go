@@ -961,7 +961,7 @@ func (f *workspaceHelperCacheCapabilityFake) Authorize(_ context.Context, _ stri
 	if role != f.expectedRole || executionJobID != f.expectedJobID || podUID != f.expectedPodUID {
 		return domain.WorkspaceHelperCapability{}, errors.New("capability rejected")
 	}
-	return domain.WorkspaceHelperCapability{}, nil
+	return domain.WorkspaceHelperCapability{ClaimDigest: domain.ExecutionJobClaimDigest("claim")}, nil
 }
 
 type workspaceHelperCacheExecutionJobFake struct{ job domain.ExecutionJob }

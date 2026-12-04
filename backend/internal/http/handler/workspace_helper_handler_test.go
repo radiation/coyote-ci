@@ -159,6 +159,7 @@ func TestWorkspaceHelperHandlerPrepareMapsOpenErrors(t *testing.T) {
 	}{
 		{name: "unauthorized", err: service.ErrWorkspaceHelperUnauthorized, want: http.StatusUnauthorized},
 		{name: "internal", err: errors.New("open failed"), want: http.StatusInternalServerError},
+		{name: "claim rotated", err: errors.Join(service.ErrWorkspaceHelperUnauthorized, repository.ErrWorkloadLeaseTransition), want: http.StatusTooEarly},
 	} {
 		t.Run(testCase.name, func(t *testing.T) {
 			handler := NewWorkspaceHelperHandler(nil)
@@ -213,6 +214,7 @@ func TestWorkspaceHelperHandlerPublishMapsOutcomes(t *testing.T) {
 		{name: "invalid archive", publisher: &workspacePublisherStub{err: service.ErrWorkspacePublishInvalidArchive}, token: "capability", want: http.StatusBadRequest},
 		{name: "conflict", publisher: &workspacePublisherStub{err: repository.ErrWorkspaceRevisionConflict}, token: "capability", want: http.StatusConflict},
 		{name: "stale claim", publisher: &workspacePublisherStub{err: repository.ErrWorkspaceRevisionStaleClaim}, token: "capability", want: http.StatusUnauthorized},
+		{name: "claim rotated", publisher: &workspacePublisherStub{err: repository.ErrWorkloadLeaseTransition}, token: "capability", want: http.StatusTooEarly},
 		{name: "workspace object conflict", publisher: &workspacePublisherStub{err: workspace.ErrWorkspaceRevisionConflict}, token: "capability", want: http.StatusConflict},
 		{name: "internal failure", publisher: &workspacePublisherStub{err: errors.New("publish failed")}, token: "capability", want: http.StatusInternalServerError},
 		{name: "invalid publication", publisher: &workspacePublisherStub{}, token: "capability", want: http.StatusInternalServerError},
@@ -247,6 +249,7 @@ func TestWorkspaceHelperHandlerRestoreCacheOutcomes(t *testing.T) {
 		{name: "missing capability", cache: &workspaceCacheHelperStub{}, want: http.StatusUnauthorized},
 		{name: "invalid body", cache: &workspaceCacheHelperStub{}, token: "capability", want: http.StatusBadRequest},
 		{name: "unauthorized", cache: &workspaceCacheHelperStub{restoreErr: service.ErrWorkspaceHelperUnauthorized}, token: "capability", want: http.StatusUnauthorized},
+		{name: "claim rotated", cache: &workspaceCacheHelperStub{restoreErr: repository.ErrWorkloadLeaseTransition}, token: "capability", want: http.StatusTooEarly},
 		{name: "invalid request", cache: &workspaceCacheHelperStub{restoreErr: service.ErrWorkspaceHelperCacheInvalidInput}, token: "capability", want: http.StatusBadRequest},
 		{name: "internal", cache: &workspaceCacheHelperStub{restoreErr: errors.New("restore failed")}, token: "capability", want: http.StatusInternalServerError},
 		{name: "miss", cache: &workspaceCacheHelperStub{}, token: "capability", want: http.StatusNoContent},

@@ -14,6 +14,35 @@ import (
 	workspacepkg "github.com/radiation/coyote-ci/backend/internal/workspace"
 )
 
+func TestBoundedHelperRetry(t *testing.T) {
+	calls := 0
+	err := retryHelperOperation(t.Context(), func(context.Context) error {
+		calls++
+		if calls == 1 {
+			return helperHTTPError("publish", 425)
+		}
+		return nil
+	})
+	if err != nil || calls != 2 {
+		t.Fatal(calls, err)
+	}
+	calls = 0
+	err = retryHelperOperation(t.Context(), func(context.Context) error { calls++; return helperHTTPError("publish", 401) })
+	if err == nil || calls != 1 {
+		t.Fatal(calls, err)
+	}
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+	if err := retryHelperOperation(ctx, func(context.Context) error { return errLeaseTransition }); err != context.Canceled {
+		t.Fatal(err)
+	}
+	deadline, stop := context.WithTimeout(t.Context(), 1)
+	defer stop()
+	if err := retryHelperOperation(deadline, func(context.Context) error { return errLeaseTransition }); err != context.DeadlineExceeded {
+		t.Fatal(err)
+	}
+}
+
 func TestDownloadAndRestoreWorkspace(t *testing.T) {
 	sourceRoot := t.TempDir()
 	if writeErr := os.WriteFile(filepath.Join(sourceRoot, "input.txt"), []byte("prepared"), 0o644); writeErr != nil {

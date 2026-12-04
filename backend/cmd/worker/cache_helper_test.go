@@ -40,6 +40,18 @@ func TestEnsureCacheMountPathsRejectsUnsupportedPreset(t *testing.T) {
 	}
 }
 
+func TestRetryCacheOperationSuppressesRetryDeadlineButNotSetupErrors(t *testing.T) {
+	ctx, cancel := context.WithTimeout(t.Context(), 0)
+	defer cancel()
+	if err := retryCacheOperation(ctx, "restore", func(context.Context) error { return errLeaseTransition }); err != nil {
+		t.Fatalf("optional cache failure after retry deadline: %v", err)
+	}
+	setupErr := errors.New("invalid cache configuration")
+	if err := retryCacheOperation(t.Context(), "restore", func(context.Context) error { return setupErr }); !errors.Is(err, setupErr) {
+		t.Fatalf("setup error = %v, want %v", err, setupErr)
+	}
+}
+
 func TestRunCacheSaveAfterBuildTreatsObservationFailuresAsSideEffects(t *testing.T) {
 	t.Setenv(workspaceHelperPodName, "pod")
 	t.Setenv(workspaceHelperNamespace, "ci")
@@ -64,13 +76,21 @@ func TestRunCacheSaveAfterBuildTreatsMissingPodIdentityAsSideEffect(t *testing.T
 }
 
 func TestRunCacheSaveAfterBuildSavesAfterSuccessfulBuild(t *testing.T) {
+	exchanges, claims, uploads := 0, 0, 0
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case "/api/internal/workspace-helper/capabilities":
+			exchanges++
 			_, _ = w.Write([]byte(`{"data":{"capability":"save-capability"}}`))
 		case "/api/internal/workspace-helper/cache/publish-claim":
+			claims++
+			if claims == 1 {
+				w.WriteHeader(http.StatusTooEarly)
+				return
+			}
 			writeAcquiredCacheClaim(w)
 		case "/api/internal/workspace-helper/cache/save":
+			uploads++
 			w.WriteHeader(http.StatusNoContent)
 		default:
 			t.Fatalf("unexpected path %q", r.URL.Path)
@@ -91,8 +111,11 @@ func TestRunCacheSaveAfterBuildSavesAfterSuccessfulBuild(t *testing.T) {
 	newWorkspacePublishPodClient = func() (workspacePublishPodClient, error) {
 		return fakeWorkspacePublishPodClient{pod: workspacePublishTestPod(0)}, nil
 	}
-	if saveErr := runCacheSaveAfterBuild(context.Background()); saveErr != nil {
-		t.Fatalf("save after successful build: %v", saveErr)
+	if handled, saveErr := runWorkspaceHelperCommand(t.Context(), []string{"cache", "save-after-build"}); !handled || saveErr != nil {
+		t.Fatalf("save after successful build: handled=%t err=%v", handled, saveErr)
+	}
+	if exchanges != 2 || claims != 2 || uploads != 1 {
+		t.Fatalf("exchanges=%d claims=%d uploads=%d, want 2, 2, 1", exchanges, claims, uploads)
 	}
 }
 
@@ -190,9 +213,15 @@ func TestRunCacheRestoreExchangesCapabilityAndRestoresCache(t *testing.T) {
 	if readErr != nil {
 		t.Fatalf("read archive: %v", readErr)
 	}
+	exchanges := 0
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case "/api/internal/workspace-helper/capabilities":
+			exchanges++
+			if exchanges == 1 {
+				w.WriteHeader(http.StatusTooEarly)
+				return
+			}
 			_, _ = w.Write([]byte(`{"data":{"capability":"restore-capability"}}`))
 		case "/api/internal/workspace-helper/cache/restore":
 			if r.Header.Get("Authorization") != "Bearer restore-capability" {
@@ -207,8 +236,8 @@ func TestRunCacheRestoreExchangesCapabilityAndRestoresCache(t *testing.T) {
 	}))
 	defer server.Close()
 	root := configureCacheHelperForTest(t, server.URL, domain.CachePolicyPullPush)
-	if restoreErr := runCacheRestore(context.Background()); restoreErr != nil {
-		t.Fatalf("restore cache: %v", restoreErr)
+	if handled, restoreErr := runWorkspaceHelperCommand(t.Context(), []string{"cache", "restore"}); !handled || restoreErr != nil || exchanges != 2 {
+		t.Fatalf("restore cache: handled=%t exchanges=%d err=%v", handled, exchanges, restoreErr)
 	}
 	contents, readErr := os.ReadFile(filepath.Join(root, "paths", "000", "module"))
 	if readErr != nil || string(contents) != "cached" {

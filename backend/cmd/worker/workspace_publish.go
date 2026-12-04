@@ -78,7 +78,7 @@ func runWorkspacePublish(ctx context.Context) error {
 	}
 	defer func() { _ = response.Body.Close() }()
 	if response.StatusCode != http.StatusOK {
-		return fmt.Errorf("workspace publish returned HTTP %d", response.StatusCode)
+		return helperHTTPError("workspace publish", response.StatusCode)
 	}
 	var payload struct {
 		Data api.WorkspaceHelperPublishResponse `json:"data"`

@@ -18,7 +18,7 @@ import (
 
 func TestWorkloadIdentityVerifierBindsReviewedTokenToPodAndExecution(t *testing.T) {
 	client := &fakeWorkloadIdentityClient{review: validTokenReview(), pod: validHelperPod()}
-	verifier, err := NewWorkloadIdentityVerifierWithClient(client, "coyote-workspace-helper")
+	verifier, err := NewWorkloadIdentityVerifierWithClient(client, "coyote-workspace-helper", "ci")
 	if err != nil {
 		t.Fatalf("new verifier: %v", err)
 	}
@@ -53,7 +53,7 @@ func TestWorkloadIdentityVerifierRejectsUntrustedBindings(t *testing.T) {
 		t.Run(testCase.name, func(t *testing.T) {
 			client := &fakeWorkloadIdentityClient{review: validTokenReview(), pod: validHelperPod()}
 			testCase.mutate(client)
-			verifier, err := NewWorkloadIdentityVerifierWithClient(client, "coyote-workspace-helper")
+			verifier, err := NewWorkloadIdentityVerifierWithClient(client, "coyote-workspace-helper", "ci")
 			if err != nil {
 				t.Fatalf("new verifier: %v", err)
 			}
@@ -67,7 +67,7 @@ func TestWorkloadIdentityVerifierRejectsUntrustedBindings(t *testing.T) {
 func TestWorkloadIdentityVerifierUsesPublishAudienceAndRejectsInvalidInputs(t *testing.T) {
 	client := &fakeWorkloadIdentityClient{review: validTokenReview(), pod: validHelperPod()}
 	client.review.Status.Audiences = []string{workspaceHelperPublishAudience}
-	verifier, newErr := NewWorkloadIdentityVerifierWithClient(client, " coyote-workspace-helper ")
+	verifier, newErr := NewWorkloadIdentityVerifierWithClient(client, " coyote-workspace-helper ", "ci")
 	if newErr != nil {
 		t.Fatalf("new verifier: %v", newErr)
 	}
@@ -91,7 +91,7 @@ func TestWorkloadIdentityVerifierUsesPublishAudienceAndRejectsInvalidInputs(t *t
 			}
 		})
 	}
-	if _, newErr := NewWorkloadIdentityVerifierWithClient(nil, "service-account"); newErr == nil {
+	if _, newErr := NewWorkloadIdentityVerifierWithClient(nil, "service-account", "ci"); newErr == nil {
 		t.Fatal("expected missing client error")
 	}
 }
@@ -108,7 +108,7 @@ func TestWorkloadIdentityVerifierUsesCacheHelperAudiences(t *testing.T) {
 		t.Run(string(testCase.role), func(t *testing.T) {
 			client := &fakeWorkloadIdentityClient{review: validTokenReview(), pod: validHelperPod()}
 			client.review.Status.Audiences = []string{testCase.audience}
-			verifier, err := NewWorkloadIdentityVerifierWithClient(client, "coyote-workspace-helper")
+			verifier, err := NewWorkloadIdentityVerifierWithClient(client, "coyote-workspace-helper", "ci")
 			if err != nil {
 				t.Fatalf("new verifier: %v", err)
 			}
@@ -141,7 +141,7 @@ func TestNewWorkloadIdentityVerifierLoadsKubeconfig(t *testing.T) {
 	if writeErr := os.WriteFile(kubeconfigPath, []byte(kubeconfig), 0o600); writeErr != nil {
 		t.Fatalf("write kubeconfig: %v", writeErr)
 	}
-	verifier, newErr := NewWorkloadIdentityVerifier(kubeconfigPath, "workspace-helper")
+	verifier, newErr := NewWorkloadIdentityVerifier(kubeconfigPath, "workspace-helper", "ci")
 	if newErr != nil || verifier == nil || verifier.expectedServiceAccount != "workspace-helper" {
 		t.Fatalf("verifier=%#v err=%v", verifier, newErr)
 	}
@@ -152,7 +152,24 @@ func validTokenReview() *authenticationv1.TokenReview {
 }
 
 func validHelperPod() *corev1.Pod {
-	return &corev1.Pod{ObjectMeta: metav1.ObjectMeta{Name: "helper-pod", Namespace: "ci", UID: types.UID("pod-1"), Labels: map[string]string{"coyote-ci.io/execution-job-id": "job-1"}, Annotations: map[string]string{executionClaimDigestAnnotation: domain.ExecutionJobClaimDigest("claim")}}}
+	controller := true
+	return &corev1.Pod{ObjectMeta: metav1.ObjectMeta{Name: "helper-pod", Namespace: "ci", UID: types.UID("pod-1"), OwnerReferences: []metav1.OwnerReference{{APIVersion: "batch/v1", Kind: "Job", Name: jobName("job-1"), UID: "job-uid", Controller: &controller}}, Labels: map[string]string{"coyote-ci.io/execution-job-id": "job-1"}, Annotations: map[string]string{executionClaimDigestAnnotation: domain.ExecutionJobClaimDigest("claim")}}}
+}
+
+func TestWorkloadIdentityOwner(t *testing.T) {
+	for name, mutate := range map[string]func(*corev1.Pod){"foreign namespace": func(pod *corev1.Pod) { pod.Namespace = "other" }, "no owner": func(pod *corev1.Pod) { pod.OwnerReferences = nil }, "wrong job": func(pod *corev1.Pod) { pod.OwnerReferences[0].Name = "other" }, "empty UID": func(pod *corev1.Pod) { pod.OwnerReferences[0].UID = "" }} {
+		t.Run(name, func(t *testing.T) {
+			client := &fakeWorkloadIdentityClient{review: validTokenReview(), pod: validHelperPod()}
+			mutate(client.pod)
+			verifier, err := NewWorkloadIdentityVerifierWithClient(client, "coyote-workspace-helper", "ci")
+			if err != nil {
+				t.Fatal(err)
+			}
+			if _, verifyErr := verifier.VerifyWorkspaceHelper(t.Context(), "token", "job-1", "pod-1", domain.WorkspaceHelperRolePrepare); !errors.Is(verifyErr, ErrWorkloadIdentityUnauthorized) {
+				t.Fatal(verifyErr)
+			}
+		})
+	}
 }
 
 type fakeWorkloadIdentityClient struct {

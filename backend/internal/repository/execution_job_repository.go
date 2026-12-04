@@ -10,6 +10,36 @@ import (
 
 var ErrExecutionJobNotFound = errors.New("execution job not found")
 
+var ErrWorkloadDenied = errors.New("execution workload identity rejected")
+var ErrWorkloadLeaseTransition = errors.New("execution workload awaiting active claim")
+
+type WorkloadBinding struct {
+	Namespace string
+	JobUID    string
+	PodUID    string
+}
+
+func WorkloadClaim(job domain.ExecutionJob, existing, presented WorkloadBinding, launchDigest string, now time.Time) (string, error) {
+	if presented.Namespace == "" || presented.JobUID == "" || presented.PodUID == "" || launchDigest == "" || job.Status != domain.ExecutionJobStatusRunning {
+		return "", ErrWorkloadDenied
+	}
+	bound := existing != (WorkloadBinding{})
+	if bound && existing != presented {
+		return "", ErrWorkloadDenied
+	}
+	if job.ClaimToken == nil || job.ClaimExpiresAt == nil || !job.ClaimExpiresAt.After(now) {
+		if bound {
+			return "", ErrWorkloadLeaseTransition
+		}
+		return "", ErrWorkloadDenied
+	}
+	digest := domain.ExecutionJobClaimDigest(*job.ClaimToken)
+	if !bound && digest != launchDigest {
+		return "", ErrWorkloadDenied
+	}
+	return digest, nil
+}
+
 // ExecutionJobTimingRepository is an optional capability implemented by durable
 // execution-job stores that retain provider timing observations.
 type ExecutionJobTimingRepository interface {

@@ -387,6 +387,9 @@ func cacheHelperHTTPError(operation string, response *http.Response) error {
 		return fmt.Errorf("cache %s received no HTTP response", operation)
 	}
 	message := fmt.Sprintf("cache %s returned HTTP %d", operation, response.StatusCode)
+	if response.StatusCode == http.StatusTooEarly {
+		return errLeaseTransition
+	}
 	contentType := strings.ToLower(response.Header.Get("Content-Type"))
 	if response.Body == nil || (!strings.HasPrefix(contentType, "application/json") && !strings.HasPrefix(contentType, "text/")) {
 		return errors.New(message)
@@ -409,10 +412,21 @@ func cacheHelperHTTPError(operation string, response *http.Response) error {
 }
 
 func reportCacheSideEffectError(operation string, err error) error {
+	if errors.Is(err, errLeaseTransition) {
+		return err
+	}
 	if err != nil {
 		_, _ = fmt.Fprintf(os.Stderr, "cache %s failed: %v\n", operation, err)
 	}
 	return nil
+}
+
+func retryCacheOperation(ctx context.Context, name string, operation func(context.Context) error) error {
+	err := retryHelperOperation(ctx, operation)
+	if errors.Is(err, context.DeadlineExceeded) || errors.Is(err, context.Canceled) {
+		return reportCacheSideEffectError(name, err)
+	}
+	return err
 }
 
 type cacheHelperConfiguration struct {
