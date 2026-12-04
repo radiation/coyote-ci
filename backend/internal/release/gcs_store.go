@@ -37,8 +37,9 @@ type releaseObjectStore interface {
 // GCSStore persists release documents in a GCS bucket using object generation
 // preconditions. The caller owns the supplied client lifecycle.
 type GCSStore struct {
-	objects releaseObjectStore
-	prefix  string
+	objects       releaseObjectStore
+	prefix        string
+	archiveBucket *storage.BucketHandle
 }
 
 // NewGCSStore builds a release store for a validated gs:// location. The
@@ -51,7 +52,8 @@ func NewGCSStore(client *storage.Client, location string) (*GCSStore, error) {
 	if locationErr != nil {
 		return nil, locationErr
 	}
-	return newGCSStore(&gcsReleaseObjectStore{bucket: client.Bucket(bucket)}, prefix)
+	handle := client.Bucket(bucket)
+	return &GCSStore{objects: &gcsReleaseObjectStore{bucket: handle}, prefix: prefix, archiveBucket: handle}, nil
 }
 
 func newGCSStore(objects releaseObjectStore, prefix string) (*GCSStore, error) {

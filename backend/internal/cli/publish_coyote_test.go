@@ -10,11 +10,15 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"mime"
+	"mime/multipart"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
+	"sync/atomic"
 	"testing"
 
 	"github.com/radiation/coyote-ci/backend/internal/cli/config"
@@ -85,7 +89,9 @@ func TestReleasePublishCoyote(t *testing.T) {
 		return images + `]}}`
 	}
 	downloadFails := false
+	var apiRequests atomic.Int64
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		apiRequests.Add(1)
 		switch r.URL.Path {
 		case "/api/builds/build-1/application-release":
 			_, _ = w.Write([]byte(releaseJSON(releaseVersion, status, target)))
@@ -120,13 +126,166 @@ func TestReleasePublishCoyote(t *testing.T) {
 	}
 	channel := "latest"
 	var storeOpener ReleaseStoreOpener
-	run := func(source string) (int, string) {
+	run := func(source string, flags ...string) (int, string) {
 		stdout, stderr := &bytes.Buffer{}, &bytes.Buffer{}
 		code := Run(Dependencies{Stdout: stdout, Stderr: stderr, ConfigStore: configStore, Credentials: credentialsStore,
 			OpenReleaseStore: storeOpener,
-			Args:             []string{"release", "publish-coyote", "--build", "build-1", "--release-source", source, "--helm-repository", "oci://registry.example/charts/coyote-ci", "--immutable-chart-tags-confirmed", "--channel", channel}})
+			Args:             append([]string{"release", "publish-coyote", "--build", "build-1", "--release-source", source, "--helm-repository", "oci://registry.example/charts/coyote-ci", "--immutable-chart-tags-confirmed", "--channel", channel}, flags...)})
 		return code, stderr.String()
 	}
+	t.Run("public archive publication", func(t *testing.T) {
+		private := t.TempDir()
+		before := apiRequests.Load()
+		if code, stderr := run(private, "--public-cli-archives"); code != 2 || !strings.Contains(stderr, "release store does not support --public-cli-archives") {
+			t.Fatalf("unsupported store: %d %s", code, stderr)
+		}
+		if apiRequests.Load() != before {
+			t.Fatal("contacted the build API before rejecting an unsupported store")
+		}
+		if code, stderr := run(private); code != 0 {
+			t.Fatalf("private baseline: %s", stderr)
+		}
+		privateBytes, err := os.ReadFile(filepath.Join(private, "releases", version+".json"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		baseline, err := releases.ParseManifest(privateBytes)
+		if err != nil {
+			t.Fatal(err)
+		}
+		const source = "gs://bucket/product"
+		const prefix = "product/releases/0.0.41/cli/"
+		objects := map[string][]byte{}
+		failName := prefix + "coyote_windows_arm64.zip"
+		gcs := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
+			name := req.URL.Query().Get("name")
+			switch req.Method {
+			case http.MethodPost:
+				generation := req.URL.Query().Get("ifGenerationMatch")
+				channelUpdate := name == "product/channels.json" && generation == "1"
+				if generation != "0" && !channelUpdate {
+					t.Errorf("unsafe write: %s", req.URL)
+					w.WriteHeader(400)
+					return
+				}
+				if name == failName {
+					http.Error(w, "injected interruption", http.StatusForbidden)
+					return
+				}
+				if _, exists := objects[name]; exists && !channelUpdate {
+					w.WriteHeader(412)
+					return
+				}
+				_, params, parseErr := mime.ParseMediaType(req.Header.Get("Content-Type"))
+				if parseErr != nil {
+					t.Error(parseErr)
+					w.WriteHeader(400)
+					return
+				}
+				parts := multipart.NewReader(req.Body, params["boundary"])
+				_, metaErr := parts.NextPart()
+				data, partErr := parts.NextPart()
+				if metaErr != nil || partErr != nil {
+					t.Errorf("upload %s: %v %v", name, metaErr, partErr)
+					w.WriteHeader(400)
+					return
+				}
+				contents, bodyErr := io.ReadAll(data)
+				if bodyErr != nil {
+					t.Error(bodyErr)
+					w.WriteHeader(400)
+					return
+				}
+				objects[name] = contents
+				if name == prefix+"coyote_linux_arm64.tar.gz" {
+					http.Error(w, "failed response after commit", http.StatusBadRequest)
+					return
+				}
+				_, _ = io.WriteString(w, `{}`)
+			case http.MethodGet:
+				name = strings.TrimPrefix(req.URL.Path, "/bucket/")
+				contents, exists := objects[name]
+				if !exists {
+					http.NotFound(w, req)
+					return
+				}
+				w.Header().Set("X-Goog-Generation", "1")
+				w.Header().Set("Content-Length", fmt.Sprint(len(contents)))
+				_, _ = w.Write(contents)
+			default:
+				t.Errorf("unexpected object mutation: %s", req.Method)
+				w.WriteHeader(405)
+			}
+		}))
+		defer gcs.Close()
+		t.Setenv("STORAGE_EMULATOR_HOST", gcs.URL)
+		original := artifactBytes["cli-windows-arm64"]
+		artifactBytes["cli-windows-arm64"] = []byte("wrong build bytes")
+		if code, stderr := run(source, "--public-cli-archives"); code == 0 || !strings.Contains(stderr, "checksum") || len(objects) != 0 {
+			t.Fatalf("preflight: %s objects=%d", stderr, len(objects))
+		}
+		artifactBytes["cli-windows-arm64"] = original
+		if code, stderr := run(source, "--public-cli-archives"); code == 0 || !strings.Contains(stderr, failName) || len(objects) != 5 {
+			t.Fatalf("partial publication: %s objects=%v", stderr, objects)
+		}
+		for name := range objects {
+			if !strings.HasPrefix(name, prefix) {
+				t.Fatalf("premature publication: %s", name)
+			}
+		}
+		failName = ""
+		first := prefix + "coyote_darwin_amd64.tar.gz"
+		correct := objects[first]
+		for _, conflict := range [][]byte{bytes.Repeat([]byte("x"), len(correct)), append([]byte("longer"), correct...)} {
+			objects[first] = conflict
+			if code, stderr := run(source, "--public-cli-archives"); code == 0 || !strings.Contains(stderr, "differs") || len(objects) != 5 || !bytes.Equal(objects[first], conflict) {
+				t.Fatalf("conflict: %s", stderr)
+			}
+		}
+		objects[first] = correct
+		if code, stderr := run(source, "--public-cli-archives"); code != 0 {
+			t.Fatalf("recovery: %s", stderr)
+		}
+		storeOpener = func(ctx context.Context, location string) (releases.Store, io.Closer, error) {
+			if location != "fixture:public" {
+				t.Fatalf("unexpected location: %s", location)
+			}
+			store, closer, openErr := releases.OpenStore(ctx, source)
+			if openErr != nil {
+				return nil, nil, openErr
+			}
+			archives, supported := store.(releases.CLIArchivePublisher)
+			if !supported {
+				t.Fatal("GCS fixture does not implement CLIArchivePublisher")
+			}
+			return struct {
+				releases.Store
+				releases.CLIArchivePublisher
+			}{store, archives}, closer, nil
+		}
+		defer func() { storeOpener = nil }()
+		if code, stderr := run("fixture:public", "--public-cli-archives"); code != 0 {
+			t.Fatalf("identical retry through archive capability: %s", stderr)
+		}
+		public, err := releases.ParseManifest(objects["product/releases/"+version+".json"])
+		if err != nil || len(objects) != 8 || objects["product/channels.json"] == nil {
+			t.Fatalf("incomplete release: %v", err)
+		}
+		for platform, archive := range baseline.CLIArtifacts {
+			if !strings.HasPrefix(archive.URL, server.URL+"/api/builds/") {
+				t.Fatal(archive.URL)
+			}
+			name := prefix + archive.Filename
+			if !bytes.Equal(objects[name], artifactBytes["cli-"+platform]) {
+				t.Fatal(name)
+			}
+			archive.URL = "https://storage.googleapis.com/bucket/" + name
+			baseline.CLIArtifacts[platform] = archive
+		}
+		if !reflect.DeepEqual(public, baseline) {
+			t.Fatalf("public manifest changed more than URLs: %+v", public)
+		}
+	})
 
 	t.Run("publishes manifest and latest", func(t *testing.T) {
 		source := t.TempDir()

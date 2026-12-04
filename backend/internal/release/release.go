@@ -152,6 +152,12 @@ type Source interface {
 	FetchChannelIndex(context.Context) (ChannelIndex, error)
 }
 
+// CLIArchivePublisher publishes verified staged archives immutably and updates
+// only their manifest URLs. Stores without public distribution omit this capability.
+type CLIArchivePublisher interface {
+	PublishCLIArchives(context.Context, *Manifest, map[string]CoyoteArtifact) error
+}
+
 type Publisher interface {
 	PublishManifest(context.Context, Manifest) (string, error)
 	ImportManifest(context.Context, []byte) (Manifest, string, error)

@@ -6,6 +6,12 @@ temp_dir="$(mktemp -d)"
 trap 'rm -rf "$temp_dir"' EXIT
 mkdir "$temp_dir/bin"
 
+cat >"$temp_dir/bin/gcloud" <<'EOF'
+#!/usr/bin/env bash
+[[ "$*" == 'auth print-access-token' ]] || exit 1
+printf 'fixture-token\n'
+EOF
+
 cat >"$temp_dir/bin/kubectl" <<'EOF'
 #!/usr/bin/env bash
 set -euo pipefail
@@ -18,9 +24,11 @@ cat >"$temp_dir/bin/coyote" <<'EOF'
 set -euo pipefail
 printf '%s\n' "$*" >>"$CLI_LOG"
 if [[ " $* " == *' release publish-coyote '* ]]; then
+  [[ " $* " == *' --public-cli-archives '* ]]
   printf 'Published Coyote release 0.0.16 (sha256:%064d)\n' 0
   exit 0
 fi
+[[ " $* " != *' --public-cli-archives '* ]]
 operation=resolve
 if [[ " $* " == *' release fetch '* ]]; then
   operation=fetch
@@ -54,6 +62,7 @@ cat >"$temp_dir/bin/helm" <<'EOF'
 #!/usr/bin/env bash
 set -euo pipefail
 case "$1" in
+  registry) read -r token && [[ "$token" == fixture-token ]]; exit $? ;;
   status) exit 0 ;;
   get)
     printf 'migration:\n  onlineUpgradeApproved: true\n  maintenanceAcknowledged: true\n'
@@ -125,6 +134,11 @@ for source in version build; do
       if [[ "$preview" == true ]]; then expected_calls=1; fi
       [[ "$(wc -l <"$HELM_LOG" | tr -d ' ')" == "$expected_calls" ]]
       [[ "$(grep -c ' release fetch ' "$CLI_LOG")" == 1 ]]
+      if [[ "$source" == build ]]; then
+        [[ "$(grep -c ' release publish-coyote ' "$CLI_LOG")" == 1 ]]
+      elif grep -q ' release publish-coyote ' "$CLI_LOG"; then
+        echo 'version deployment attempted publication' >&2; exit 1
+      fi
     done
   done
 done

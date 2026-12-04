@@ -73,6 +73,33 @@ This command does not promote a channel by default. `--channel latest` or
 `--channel stable` explicitly opts into the existing post-publication channel
 operation; no promotion is needed to publish a manifest.
 
+`--public-cli-archives` requires a release store that supports immutable public
+archive publication. GCS is currently the only such backend; use
+`--release-source gs://BUCKET[/PREFIX]` for official distribution.
+The build-publication path of `scripts/deploy-coyote.sh`
+passes this option; deploying an already published version does not publish
+anything. Without the option, CLI URLs still point to the publishing instance's
+artifact API, including when the release store is GCS.
+
+Public mode verifies all six staged platform archives before the first upload.
+Only those six files are copied to `releases/<version>/cli/<filename>` within
+the configured store. Treat each object as public as soon as it is created:
+the bucket/prefix must already have the intended read policy. The publisher
+changes no IAM policy and grants no access to the build API or other artifacts.
+GCS creates use `ifGenerationMatch=0`; stored bytes are streamed back and
+checked against the build's size and SHA-256, including on an uncertain write
+or an identical retry. A failure can leave public archives without a manifest.
+Retry the same verified build; conflicting bytes stop publication and are never
+overwritten or deleted. The manifest follows all six verifications, then any
+explicitly requested channel promotion.
+
+For a public release, read `cli_artifacts[platform].url` from its V3 manifest.
+The immutable HTTPS URL, filename, byte count and SHA-256 can be consumed without
+Coyote credentials. Verify the count and hash before extraction. **0.0.34 is
+the exception:** its original manifest retains private URLs; the six verified
+archives were mirrored without rebuilding or rewriting that manifest. Use the
+[pinned 0.0.34 mirror procedure](../deploy/helm/README.md#install-published-release-0034).
+
 Publication guarantees:
 
 - Versioned image submission requires verified Artifact Registry immutable-tag
