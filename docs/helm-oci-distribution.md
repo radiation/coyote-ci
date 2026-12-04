@@ -54,22 +54,11 @@ The flag acknowledges operator-verified immutable-tag policy; it does not config
 or inspect registry policy. Writer credentials, retention and pull access must
 already be provisioned. No channel is promoted by default.
 
-See [release guarantees and prerequisites](releases.md) and the
-[retirement inventory](release-planning.md). The standalone publisher and legacy
-worker-only publication selections are removed. Historical packages and recovery
-evidence are archived outside Git.
+See [release guarantees, compatibility and prerequisites](releases.md). Historical packages are not inputs to a new product publication.
 
 ## OCI Installation
 
-Bootstrap the CLI from the same product version as the chart. For releases
-published with `--public-cli-archives`, select your OS/architecture entry in
-the trusted V3 manifest's `cli_artifacts` map and download its immutable HTTPS
-`url` without credentials. Compare the downloaded byte count to `size` and its
-SHA-256 to `sha256` before unpacking the recorded `filename`. A chart digest
-does not verify a CLI archive. For **0.0.34 only**, follow the
-[legacy mirror instructions](../deploy/helm/README.md#install-published-release-0034):
-the original manifest still records private URLs, but its filenames, sizes and
-checksums apply unchanged to the public copies.
+For checkout-free CLI bootstrap, digest verification and installation of a published chart, follow [Install a published release](../deploy/helm/README.md#install-a-published-release).
 
 Use the same automatic migration lifecycle as the [source chart](../deploy/helm/README.md)
 and follow the [database migration runbook](../deploy/docs/database-migrations.md)

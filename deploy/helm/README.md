@@ -11,31 +11,31 @@ provision a database, identity provider, cloud infrastructure, or credentials.
   settings are in [`gke-values.yaml`](gke-values.yaml); images come from a resolved
   release overlay. Recovery evidence and historical packages are archived outside Git.
 
-## Install published release 0.0.34
+## Install a published release
 
 Use a private working directory and a POSIX-compatible shell on macOS or Linux with `curl`, `jq`, `openssl`, `tar`, Helm with OCI support and `kubectl` pointed at the intended cluster. Confirm `kubectl config current-context` first. The chart does not declare a universal Helm/Kubernetes compatibility range. The optional GKE Cloud SQL native sidecar specifically requires Kubernetes 1.29+ with native sidecars enabled.
 
 ### Get the release without a checkout
 
-Run the blocks in order in the same shell. The original V3 manifest for **0.0.34 only** records private build-artifact URLs. Use the public mirror below with the **recorded filename**, size and SHA-256. Do not send credentials or substitute another release's binary. This mirror rule is not a promise about future publications.
+Run the blocks in order in the same shell. These pins identify release **0.0.35**, Build `6fcd0019-908b-4471-9b95-de84c9201f24`. Download the native CLI anonymously from the verified manifest. The archive, OCI chart and component images have different digests.
 
 ```sh
 set -eu
 umask 077
-mkdir coyote-k8s-0.0.34 && cd coyote-k8s-0.0.34
-VERSION=0.0.34
+VERSION=0.0.35
+mkdir "coyote-k8s-$VERSION" && cd "coyote-k8s-$VERSION"
 BASE=https://storage.googleapis.com/bryanchoate-coyote-ci-releases/releases
 mkdir -p store/releases bin
 M=store/releases/$VERSION.json
 curl -fsS "$BASE/$VERSION.json" -o "$M"
 sha256() { openssl dgst -sha256 -r "$1" | awk '{print $1}'; }
-test "$(sha256 "$M")" = 7eec7bb245e817ad565cee910c6bc5c4b6f8cfec2908735df37b67d888a3c8c1
+test "$(sha256 "$M")" = 8ff8219974a663679298c380e872a35d5cf313aceb810bfc5803f68dbc3bd590
 case "$(uname -s)" in Darwin) os=darwin;; Linux) os=linux;; *) exit 1;; esac
 case "$(uname -m)" in arm64|aarch64) arch=arm64;; x86_64) arch=amd64;; *) exit 1;; esac
 entry() { jq -er --arg p "$os-$arch" --arg k "$1" '.cli_artifacts[$p][$k]' "$M"; }
 archive=$(entry filename)
 test "$archive" = "coyote_${os}_${arch}.tar.gz"
-curl -fsS "$BASE/$VERSION/cli/$archive" -o "$archive"
+curl -fsS "$(entry url)" -o "$archive"
 test "$(wc -c < "$archive" | tr -d ' ')" = "$(entry size)"
 test "$(sha256 "$archive")" = "$(entry sha256)"
 tar -xzf "$archive" -C bin coyote
@@ -44,6 +44,14 @@ commit=$(jq -er '.assembly.source.commit' "$M")
 curl -fsSL "https://raw.githubusercontent.com/radiation/coyote-ci/$commit/deploy/helm/examples/generic-values.yaml" -o generic-values.yaml
 CHART=$(jq -er '.helm.repository' "$M")
 test "$(jq -er '.helm.version' "$M")" = "$VERSION"
+digest=$(jq -er '.helm.digest' "$M")
+test "$digest" = sha256:3ec918fa40a89badd2a0bb229bf49a57f2f5cfa40d73936070560601138799d8
+mkdir chart
+helm pull "$CHART@$digest" --destination chart
+set -- ./chart/*.tgz
+test "$#" -eq 1
+PACKAGE=$1
+test -s "$PACKAGE"
 ```
 
 ### Prepare the site
@@ -74,18 +82,18 @@ jq -n --arg ns "$EXECUTION_NAMESPACE" --arg host "$CI_HOST" --arg issuer "$OIDC_
 
 ### Install privately first
 
-The chart requires installer permissions in both namespaces and narrow cluster RBAC for TokenReview. Workers use a separate controller account, not the execution Pod's helper account. Keep the resolved release overlay **last**: it overrides the example digests and example schema target with the matching images and target `62`.
+The chart requires installer permissions in both namespaces and narrow cluster RBAC for TokenReview. Workers use a separate controller account, not the execution Pod's helper account. Keep the resolved release overlay **last**: it overrides example digests and the example schema target with the matching images and target `63`.
 
 ```sh
-helm template coyote-ci "$CHART" --version "$VERSION" -n "$COYOTE_NAMESPACE" \
+helm template coyote-ci "$PACKAGE" -n "$COYOTE_NAMESPACE" \
   -f generic-values.yaml -f site.json -f release-overlay.yaml > rendered.yaml
-helm upgrade --install coyote-ci "$CHART" --version "$VERSION" -n "$COYOTE_NAMESPACE" \
+helm upgrade --install coyote-ci "$PACKAGE" -n "$COYOTE_NAMESPACE" \
   -f generic-values.yaml -f site.json -f release-overlay.yaml --wait --timeout 15m
 kubectl -n "$COYOTE_NAMESPACE" get jobs,pods,pvc
 kubectl -n "$EXECUTION_NAMESPACE" rollout status deployment/coyote-kubernetes-worker
 ```
 
-Check Helm's pulled digest against `.helm.digest` in the manifest. The blocking migration hook validates the target and Goose history before application rollout. Do not disable hooks or assume rollback reverses a migration. Check the [migration runbook](../docs/database-migrations.md) before upgrading an existing database.
+The blocking migration hook validates the target and Goose history before application rollout. Do not disable hooks or assume rollback reverses a migration. Check the [migration runbook](../docs/database-migrations.md) before upgrading an existing database.
 
 In a second terminal run `kubectl -n coyote-control port-forward svc/coyote-frontend 13000:3000`. Test the private service **before** creating ingress. OIDC alone does not protect push ingestion when `PUSH_EVENT_SECRET` is absent. Stop if either unauthenticated request is accepted; a parsing error is not proof of authentication.
 

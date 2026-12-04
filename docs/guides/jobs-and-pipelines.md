@@ -8,11 +8,11 @@ A project groups jobs and controls who can work with them. A job saves the repos
 2. Under **Projects > All jobs**, create a job for that repository and branch. Choose **File in repository** instead of **Inline YAML** and enter `.coyote/pipeline.yml`. Use **Inline YAML** when the job itself should own the definition instead.
 3. Keep the job enabled. Use **Run Now** and check the ref and commit on the resulting build. Enable push or pull request triggers only after the repository's event integration is configured; they aren't needed for manual runs.
 
-Use `version: 1` for the pipeline schema, not for your application's version. Give command steps a name and a `run` command; use `pipeline.image` to set the environment. Declare a produced file in the producing step's `artifacts` list. A file left in the worktree without a declaration is not a downloadable output. For parallel groups, explicit dependencies and cache syntax, see the [pipeline reference](../../backend/README.md#pipeline-step-cache-dsl).
+Use the [pipeline language reference](../reference/pipeline.md) for command steps, artifacts, parallel groups, dependencies and defaults. Declare a file on the step that produces it; leaving it in the worktree does not make it downloadable.
 
 ## Speed up repeat builds
 
-For a Go repository, start with the reference's `go` cache preset and `scope: job` under `pipeline.cache`. Run the same job twice and read the step logs: the first successful run can save a snapshot; the next matching run can restore it. A cache miss must still produce a correct build. Keep deliverables in artifacts, not in a cache. On Kubernetes, cache restore/save needs trusted cache helpers; artifact collection has a separate helper gate.
+For a Go repository, start with `preset: go` under `pipeline.cache`. Run the same job twice and read the step logs: the first successful run can save a snapshot; the next matching run can restore it. A cache miss must still produce a correct build. Keep deliverables in artifacts, not in a cache. On Kubernetes, cache restore/save needs trusted cache helpers; artifact collection has a separate helper gate.
 
 ## Pin the execution environment
 

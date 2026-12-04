@@ -145,117 +145,12 @@ Recommended production defaults:
 
 ## Pipeline Step Cache DSL
 
-Pipeline YAML supports first-class per-step cache configuration with pipeline-level defaults and step-level overrides.
-
-Preset shorthand:
-
-```yaml
-version: 1
-pipeline:
-  image: golang:1.27.4
-  cache:
-    preset: go
-    scope: job
-steps:
-  - name: test
-    run: go test ./...
-```
-
-Explicit form:
-
-```yaml
-version: 1
-steps:
-  - name: lint
-    run: golangci-lint run
-    cache:
-      paths:
-        - /root/.cache/golangci-lint
-      scope: job
-      key:
-        files:
-          - .golangci.yml
-          - go.mod
-          - go.sum
-```
-
-Semantics:
-
-- `pipeline.cache` applies to all steps by default.
-- `steps[].cache` fully overrides the pipeline default for that step.
-- V1 supports scopes `build` and `job`.
-- `build` scope is isolated to a single build.
-- `job` scope is reusable across builds for the same job identity.
-- Cache storage backend details are intentionally not part of YAML.
-
-Validation rules:
-
-- `scope` is required whenever `cache` is present.
-- `paths` must be absolute container paths.
-- `key.files` must be workspace-relative and must not escape the workspace.
-- Unknown presets are rejected.
-- Unknown fields are rejected by strict YAML decoding.
+See [Cache declarations](../docs/reference/pipeline.md#cache-declarations).
 
 ## Pipeline Parallel Groups
 
-Execution semantics:
-
-- Top-level `steps` execute in declaration order.
-- `group.steps` execute in parallel.
-- A group is a barrier: the next top-level step or group does not start until every step in the current group succeeds.
-- Build/source preparation (workspace + checkout) runs once before any step can run.
-- Step runners do not perform checkout/source-prep work.
-
-Canonical grouped example:
-
-```yaml
-version: 1
-pipeline:
-  name: backend-and-frontend
-steps:
-  - name: prepare
-    run: echo "build prep happens before this step"
-
-  - group:
-      name: verify
-      steps:
-        - name: backend test
-          run: go test ./...
-          working_dir: backend
-        - name: frontend test
-          run: npm test
-          working_dir: frontend
-          image: node:22-alpine
-
-  - group:
-      name: package
-      steps:
-        - name: backend image
-          run: docker build -t coyote-ci/backend:latest -f backend/Dockerfile backend
-          image: docker:27
-        - name: frontend image
-          run: docker build -t coyote-ci/frontend:latest -f frontend/Dockerfile frontend
-          image: docker:27
-```
+See [Groups and dependencies](../docs/reference/pipeline.md#groups-and-dependencies).
 
 ## Explicit Step Dependencies
 
-Steps can override normal declaration/group sequencing with named `depends_on`
-dependencies. Names match case-insensitively and may reference a step in another
-group or one declared later in the file.
-
-```yaml
-steps:
-  - name: Frontend Install
-    depends_on: []
-    run: npm ci
-
-  - name: Frontend Test
-    depends_on:
-      - Frontend Install
-    run: npm test
-```
-
-- Omitted `depends_on` retains normal declaration/group sequencing.
-- `depends_on: []` explicitly creates a graph root.
-- A non-empty `depends_on` list replaces implicit frontier dependencies for that step.
+See [Groups and dependencies](../docs/reference/pipeline.md#groups-and-dependencies) for explicit roots and named predecessors.

@@ -51,8 +51,8 @@ current worker process. For ordinary linear predecessor inputs, a present
 directory with unknown or mismatched lineage is rejected rather than overwritten
 or silently treated as the requested predecessor revision.
 
-Portable restoration for fan-out and fan-in remains unsupported because the
+For the Docker worker, portable restoration for fan-out and fan-in remains unsupported because the
 current host layout assigns one writable directory per build. Existing local
 fan-out and fan-in compatibility behavior is preserved when that directory is
 already available. A future portable implementation requires execution-scoped
-workspace identities to isolate fan-out descendants safely.
+workspace identities to isolate fan-out descendants safely. Kubernetes uses an execution Pod's own workspace and trusted helpers for source, predecessor and isolated fan-out inputs. See [Kubernetes execution](kubernetes-execution.md); neither backend promises a merge of writable sibling worktrees.

@@ -34,7 +34,7 @@ Download the exact file a build produced. Give it an immutable package version, 
 
 ## Quickstart: Docker Compose on one host
 
-Install the published [0.0.34 release](https://storage.googleapis.com/bryanchoate-coyote-ci-releases/releases/0.0.34.json) without cloning Coyote, building images or signing in to a registry. The installer comes from the exact source commit recorded in the release manifest.
+Install the published [0.0.35 release](https://storage.googleapis.com/bryanchoate-coyote-ci-releases/releases/0.0.35.json) without cloning Coyote, building images or signing in to a registry. The installer comes from the exact source commit recorded in the release manifest.
 
 Use a dedicated trusted Linux amd64 or arm64 Docker host with Compose 2.24.4+, Buildx, a POSIX shell, curl, jq and OpenSSL. Allow HTTPS to the public release store, GitHub and image registries. Start in a private path without spaces; port 3000 must be free. This evaluation bundles PostgreSQL and disables identity on loopback. Do not share, proxy or tunnel the port.
 
@@ -43,13 +43,16 @@ Use a dedicated trusted Linux amd64 or arm64 Docker host with Compose 2.24.4+, B
 ```sh
 (
   set -eu
-  VERSION=0.0.34
-  INSTALLER_COMMIT=9ed47979446804f6f4bec45e6cc8cc6db5029f36
+  VERSION=0.0.35
+  INSTALLER_COMMIT=a188bb5d0896d4771114f3985c330c660f43b8e1
   umask 077
   mkdir coyote-install && cd coyote-install
   curl -fSLo install-assets.sh "https://raw.githubusercontent.com/radiation/coyote-ci/$INSTALLER_COMMIT/deploy/compose/install-assets.sh"
+  sha256() { openssl dgst -sha256 -r "$1" | awk '{print $1}'; }
+  test "$(sha256 install-assets.sh)" = 2b50ab639da957a177c858853d5f368b5cd836c4d05c0a53b92d5fb58083b52d
   sh install-assets.sh "$VERSION"
   R="$PWD/releases/$VERSION"
+  test "$(sha256 "$R/manifest.json")" = 8ff8219974a663679298c380e872a35d5cf313aceb810bfc5803f68dbc3bd590
   sh "$R/install-assets.sh" init
   SITE="$PWD/site"
   unset COYOTE_SERVER_IMAGE COYOTE_WORKER_IMAGE COYOTE_FRONTEND_IMAGE COYOTE_MIGRATE_IMAGE COYOTE_MCP_IMAGE MIGRATION_SCHEMA_TARGET
