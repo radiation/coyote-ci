@@ -68,8 +68,8 @@ func publishCLIArchive(ctx context.Context, object *storage.ObjectHandle, filena
 	}
 	hash := sha256.New()
 	size, verifyErr := io.Copy(hash, reader)
-	if err := errors.Join(verifyErr, reader.Close()); err != nil {
-		return errors.Join(createErr, err)
+	if verifyCloseErr := errors.Join(verifyErr, reader.Close()); verifyCloseErr != nil {
+		return errors.Join(createErr, verifyCloseErr)
 	}
 	if size != archive.Size || hex.EncodeToString(hash.Sum(nil)) != archive.SHA256 {
 		return fmt.Errorf("stored archive differs from verified build artifact (expected %d bytes, SHA-256 %s)", archive.Size, archive.SHA256)

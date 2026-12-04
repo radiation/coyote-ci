@@ -35,7 +35,7 @@ func coyoteArtifactFixture(t *testing.T, input CoyoteReleaseInput) map[string]Co
 		fmt.Fprintf(&checksums, "%x  coyote_%s%s\n", sha256.Sum256(contents), strings.ReplaceAll(platform, "-", "_"), extension)
 	}
 	write("cli-checksums", []byte(checksums.String()))
-	write("cli-metadata", []byte(fmt.Sprintf(`{"version":%q,"commit":%q}`, input.ApplicationVersion, input.SourceCommit)))
+	write("cli-metadata", fmt.Appendf(nil, `{"version":%q,"commit":%q}`, input.ApplicationVersion, input.SourceCommit))
 	write("compatibility", []byte(`{"schema_target":"57","maintenance":"active"}`))
 	write("schema-target", []byte("57\n"))
 	var buffer bytes.Buffer
