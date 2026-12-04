@@ -14,6 +14,11 @@
 
 ## References
 
-[Pipeline and server configuration](../backend/README.md) · [REST API](../backend/docs/swagger.yaml) · [API tokens](../backend/docs/api-tokens.md) · [Execution states](../backend/docs/state-machine.md) · [Artifact model](../backend/docs/artifact-model.md) · [Application releases](../backend/docs/application-releases.md) · [Coyote software releases](releases.md)
+| Topic | Canonical references |
+| --- | --- |
+| Pipeline and execution | [Pipeline language](reference/pipeline.md), [execution states and locking](../backend/docs/state-machine.md), [Kubernetes execution](../backend/docs/kubernetes-execution.md), [server and worker settings](../backend/README.md#configuration) |
+| Identity and programmatic access | [Identity and roles](../backend/README.md#identity-sessions-and-access), [API tokens](../backend/docs/api-tokens.md), [REST API](../backend/docs/swagger.yaml), [CLI and read-only MCP](guides/agent-workflows.md), [trusted helper identity](workspace-helper-capabilities.md), [Slack identity and scopes](slack-workspace-integration.md) |
+| Artifacts and workspaces | [Artifact model](../backend/docs/artifact-model.md), [workspace revision format and restore](../backend/docs/workspace-revisions.md), [generic application releases](../backend/docs/application-releases.md) |
+| Software distribution | [Coyote product publication and compatibility](releases.md), [Helm OCI packaging](helm-oci-distribution.md), [database migrations and rollout](../deploy/docs/database-migrations.md) |
 
 Working on Coyote itself? See [contributing](../CONTRIBUTING.md) and [local development](contributing/local-development.md).

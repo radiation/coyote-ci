@@ -1,5 +1,7 @@
 # Kubernetes execution backend
 
+For the published 0.0.35 concurrency and controller-replacement evidence, see [production architecture](../../deploy/docs/production-architecture.md#what-survives-a-failure). The contract below describes authorization and execution, not a node-loss or disaster-recovery guarantee.
+
 **Recovery contract (schema 63).** The first authenticated helper exchange pins the execution attempt to its namespace, controlling Job UID and token-bound Pod UID while the launch claim is live. A replacement controller rotates the lease; only the same registered workload may exchange for a fresh operation-scoped capability. Old signed capabilities cannot authorize new work. Loss of the controller before registration, replacement Pods or Jobs, and retries of a different attempt do not inherit this trust.
 
 The helper retries only an explicit HTTP `425` transition response. Backoff starts at 250 ms, doubles to a four-second cap, and stops after 90 seconds from the first transition or on cancellation. This accommodates the chart's 45-second lease and ten-second polling interval but does not guarantee recovery for longer site-specific outages. Each retry re-reads the projected token and repeats exchange. The signed capability format and ten-minute lifetime are unchanged.
