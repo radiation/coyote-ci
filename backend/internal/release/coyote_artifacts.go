@@ -23,6 +23,14 @@ type CoyoteArtifact struct {
 	Size                       int64
 }
 
+func coyoteCLIFilename(platform string) string {
+	extension := ".tar.gz"
+	if strings.HasPrefix(platform, "windows-") {
+		extension = ".zip"
+	}
+	return "coyote_" + strings.ReplaceAll(platform, "-", "_") + extension
+}
+
 func VerifyCoyoteArtifacts(input CoyoteReleaseInput, artifacts map[string]CoyoteArtifact) (CoyoteReleaseInput, error) {
 	if len(artifacts) != len(CoyoteCLIPlatforms)+5 {
 		return input, errors.New("release requires six CLI archives, checksums, CLI metadata, chart, compatibility and schema target")
@@ -58,11 +66,7 @@ func VerifyCoyoteArtifacts(input CoyoteReleaseInput, artifacts map[string]Coyote
 	input.CLIArtifacts = make(map[string]CLIArtifact)
 	for _, platform := range CoyoteCLIPlatforms {
 		artifact, found := artifacts["cli-"+platform]
-		extension := ".tar.gz"
-		if strings.HasPrefix(platform, "windows-") {
-			extension = ".zip"
-		}
-		filename := "coyote_" + strings.ReplaceAll(platform, "-", "_") + extension
+		filename := coyoteCLIFilename(platform)
 		if !found || expected[filename] != artifact.SHA256 {
 			return input, fmt.Errorf("missing or mismatched CLI checksum for %s", platform)
 		}

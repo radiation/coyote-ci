@@ -104,6 +104,7 @@ if [[ -n "$BUILD" ]]; then
       --build "$BUILD" \
       --helm-repository "$COYOTE_CHART_REPO" \
       --immutable-chart-tags-confirmed \
+      --public-cli-archives \
       --release-source "$COYOTE_RELEASE_STORE" >"$PUBLISH_OUTPUT" 2>&1; then
     cat "$PUBLISH_OUTPUT" >&2
     fail 'publication failed; if the build was already published, deploy with --version instead'

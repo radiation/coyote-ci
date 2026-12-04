@@ -33,11 +33,12 @@ application release; the source chart's development version is not modified.
 
 ## Publishing
 
-Use the completed Build's existing Go publication command:
+Use the completed Build's publication command with GCS, the currently supported
+backend for public CLI archives:
 
 ```sh
 coyote release publish-coyote --build BUILD_ID \
-  --release-source RELEASE_SOURCE \
+  --release-source gs://BUCKET/PREFIX --public-cli-archives \
   --helm-repository oci://REGISTRY/charts/coyote-ci \
   --immutable-chart-tags-confirmed
 ```
@@ -59,6 +60,16 @@ worker-only publication selections are removed. Historical packages and recovery
 evidence are archived outside Git.
 
 ## OCI Installation
+
+Bootstrap the CLI from the same product version as the chart. For releases
+published with `--public-cli-archives`, select your OS/architecture entry in
+the trusted V3 manifest's `cli_artifacts` map and download its immutable HTTPS
+`url` without credentials. Compare the downloaded byte count to `size` and its
+SHA-256 to `sha256` before unpacking the recorded `filename`. A chart digest
+does not verify a CLI archive. For **0.0.34 only**, follow the
+[legacy mirror instructions](../deploy/helm/README.md#install-published-release-0034):
+the original manifest still records private URLs, but its filenames, sizes and
+checksums apply unchanged to the public copies.
 
 Use the same automatic migration lifecycle as the [source chart](../deploy/helm/README.md)
 and follow the [database migration runbook](../deploy/docs/database-migrations.md)

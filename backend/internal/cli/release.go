@@ -94,7 +94,7 @@ func (a *app) newReleasePromoteChannelCommand() *cobra.Command {
 
 func (a *app) newReleasePublishCoyoteCommand() *cobra.Command {
 	var buildID, sourceLocation, channel, helmRepository string
-	var immutableChartTags bool
+	var immutableChartTags, publicCLIArchives bool
 	command := &cobra.Command{
 		Use:   "publish-coyote",
 		Short: "Publish a Coyote product release from a complete generic application release",
@@ -107,6 +107,21 @@ func (a *app) newReleasePublishCoyoteCommand() *cobra.Command {
 			}
 			if channel != "" && channel != "latest" && channel != "stable" {
 				return &ExitError{Code: 2, Err: fmt.Errorf("unsupported release channel %q", channel)}
+			}
+			var publisher releases.Store
+			var archiveStore releases.CLIArchivePublisher
+			if publicCLIArchives {
+				store, closer, openErr := a.openReleaseStore(cmd.Context(), sourceLocation)
+				if openErr != nil {
+					return releaseStoreOpenExitError(openErr)
+				}
+				defer closeReleaseStore(&commandErr, closer)
+				var supported bool
+				archiveStore, supported = store.(releases.CLIArchivePublisher)
+				if !supported {
+					return &ExitError{Code: 2, Err: errors.New("release store does not support --public-cli-archives")}
+				}
+				publisher = store
 			}
 			target, err := a.resolveTarget()
 			if err != nil {
@@ -205,11 +220,18 @@ func (a *app) newReleasePublishCoyoteCommand() *cobra.Command {
 			if err != nil {
 				return &ExitError{Code: 1, Err: err}
 			}
-			publisher, closer, err := a.openReleaseStore(cmd.Context(), sourceLocation)
-			if err != nil {
-				return releaseStoreOpenExitError(err)
+			if archiveStore != nil {
+				if archiveErr := archiveStore.PublishCLIArchives(cmd.Context(), &manifest, artifacts); archiveErr != nil {
+					return &ExitError{Code: 1, Err: archiveErr}
+				}
+			} else {
+				var closer io.Closer
+				publisher, closer, err = a.openReleaseStore(cmd.Context(), sourceLocation)
+				if err != nil {
+					return releaseStoreOpenExitError(err)
+				}
+				defer closeReleaseStore(&commandErr, closer)
 			}
-			defer closeReleaseStore(&commandErr, closer)
 			digest, err := publisher.PublishManifest(cmd.Context(), manifest)
 			if err != nil {
 				return &ExitError{Code: 1, Err: err}
@@ -234,6 +256,7 @@ func (a *app) newReleasePublishCoyoteCommand() *cobra.Command {
 	command.Flags().StringVar(&sourceLocation, "release-source", "", "Release store path, file:// URL, or gs:// location")
 	command.Flags().StringVar(&helmRepository, "helm-repository", "", "Immutable OCI repository ending in /coyote-ci")
 	command.Flags().BoolVar(&immutableChartTags, "immutable-chart-tags-confirmed", false, "Confirm the chart repository enforces immutable version tags")
+	command.Flags().BoolVar(&publicCLIArchives, "public-cli-archives", false, "Publish verified CLI archives at immutable HTTPS URLs (currently supported by GCS)")
 	command.Flags().StringVar(&channel, "channel", "", "Optional product channel to promote: latest or stable")
 	return command
 }
