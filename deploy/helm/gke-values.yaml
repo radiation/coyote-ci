@@ -50,6 +50,7 @@ worker:
   secrets: {project: bryanchoate, databaseUrl: coyote-staging-database-url}
 cloudBuild:
   enabled: true
+  machineType: E2_HIGHCPU_8
   project: bryanchoate
   location: us-central1
   runtimeServiceAccount: coyote-cloud-build@bryanchoate.iam.gserviceaccount.com

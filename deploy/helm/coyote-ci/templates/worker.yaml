@@ -32,7 +32,7 @@
 {{- $_ := required (printf "cloudBuild.%s is required" $key) (index $.Values.cloudBuild $key) -}}
 {{- end -}}
 {{- $_ := required "cloudBuild.source.bucket is required" .Values.cloudBuild.source.bucket -}}
-{{- else if or .Values.cloudBuild.project .Values.cloudBuild.location .Values.cloudBuild.runtimeServiceAccount .Values.cloudBuild.artifactRegistryRepository .Values.cloudBuild.source.bucket }}{{ fail "Cloud Build settings require explicit cloudBuild.enabled=true" }}{{ end -}}
+{{- else if or .Values.cloudBuild.project .Values.cloudBuild.location .Values.cloudBuild.machineType .Values.cloudBuild.runtimeServiceAccount .Values.cloudBuild.artifactRegistryRepository .Values.cloudBuild.source.bucket }}{{ fail "Cloud Build settings require explicit cloudBuild.enabled=true" }}{{ end -}}
 apiVersion: v1
 kind: ServiceAccount
 metadata:
@@ -144,6 +144,9 @@ spec:
             {{- if .Values.cloudBuild.enabled }}
             - {name: GOOGLE_CLOUD_PROJECT, value: {{ .Values.cloudBuild.project | quote }}}
             - {name: CLOUD_BUILD_LOCATION, value: {{ .Values.cloudBuild.location | quote }}}
+            {{- with .Values.cloudBuild.machineType }}
+            - {name: CLOUD_BUILD_MACHINE_TYPE, value: {{ . | quote }}}
+            {{- end }}
             - {name: CLOUD_BUILD_RUNTIME_SERVICE_ACCOUNT, value: {{ .Values.cloudBuild.runtimeServiceAccount | quote }}}
             - {name: CLOUD_BUILD_ARTIFACT_REGISTRY_REPOSITORY, value: {{ .Values.cloudBuild.artifactRegistryRepository | quote }}}
             - {name: CLOUD_BUILD_SOURCE_BUCKET, value: {{ .Values.cloudBuild.source.bucket | quote }}}

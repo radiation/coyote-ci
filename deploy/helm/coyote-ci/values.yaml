@@ -67,6 +67,7 @@ worker:
 
 cloudBuild:
   enabled: false
+  machineType: ""
   project: ""
   location: ""
   runtimeServiceAccount: ""

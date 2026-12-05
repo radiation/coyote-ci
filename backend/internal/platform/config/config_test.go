@@ -539,6 +539,18 @@ func TestGetEnvPositiveInt(t *testing.T) {
 	}
 }
 
+func TestLoadCloudBuildMachineType(t *testing.T) {
+	t.Setenv("CLOUD_BUILD_PROJECT", "")
+	t.Setenv("GOOGLE_CLOUD_PROJECT", "")
+	for _, value := range []string{"", "E2_HIGHCPU_8"} {
+		t.Setenv("CLOUD_BUILD_MACHINE_TYPE", value)
+		cfg := Load()
+		if cfg.CloudBuildMachineType != value || cfg.CloudBuildProject != "" {
+			t.Fatalf("machine type=%q project=%q, want %q without enabling Cloud Build", cfg.CloudBuildMachineType, cfg.CloudBuildProject, value)
+		}
+	}
+}
+
 func TestLoadCloudBuildProjectFallsBackToGoogleCloudProject(t *testing.T) {
 	t.Setenv("CLOUD_BUILD_PROJECT", "")
 	t.Setenv("GOOGLE_CLOUD_PROJECT", "gke-project")
