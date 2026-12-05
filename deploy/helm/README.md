@@ -95,7 +95,7 @@ kubectl -n "$EXECUTION_NAMESPACE" rollout status deployment/coyote-kubernetes-wo
 
 The blocking migration hook validates the target and Goose history before application rollout. Do not disable hooks or assume rollback reverses a migration. Check the [migration runbook](../docs/database-migrations.md) before upgrading an existing database.
 
-In a second terminal run `kubectl -n coyote-control port-forward svc/coyote-frontend 13000:3000`. Test the private service **before** creating ingress. OIDC alone does not protect push ingestion when `PUSH_EVENT_SECRET` is absent. Stop if either unauthenticated request is accepted; a parsing error is not proof of authentication.
+In a second terminal run `kubectl -n coyote-control port-forward svc/coyote-frontend 13000:3000`. Test the private service **before** creating ingress. Verify both OIDC and [push-event authentication](../docs/operations.md#protect-access): the anonymous generic push below must return 401 whether or not generic ingress is enabled. A parsing error is not proof of authentication.
 
 ```sh
 curl -fsS http://127.0.0.1:13000/api/readyz

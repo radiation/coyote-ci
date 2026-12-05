@@ -4,6 +4,7 @@ import (
 	"crypto/subtle"
 	"encoding/json"
 	nethttp "net/http"
+	"strings"
 
 	"github.com/go-chi/chi/v5"
 	"github.com/go-chi/chi/v5/middleware"
@@ -165,9 +166,7 @@ func NewRouter(buildHandler *handler.BuildHandler, artifactHandler *handler.Arti
 		}
 
 		r.Route("/events", func(r chi.Router) {
-			if pushEventSecret != "" {
-				r.Use(requireSecret(pushEventSecret))
-			}
+			r.Use(requireSecret(pushEventSecret))
 			r.Post("/push", eventHandler.IngestPushEvent)
 		})
 
@@ -371,9 +370,10 @@ func limitRequestBody(maxBytes int64) func(nethttp.Handler) nethttp.Handler {
 // against the configured secret. Requests with a missing or incorrect secret
 // are rejected with 401 Unauthorized.
 func requireSecret(secret string) func(nethttp.Handler) nethttp.Handler {
+	configured := strings.TrimSpace(secret) != ""
 	return func(next nethttp.Handler) nethttp.Handler {
 		return nethttp.HandlerFunc(func(w nethttp.ResponseWriter, r *nethttp.Request) {
-			if subtle.ConstantTimeCompare([]byte(r.Header.Get("X-Coyote-Secret")), []byte(secret)) != 1 {
+			if !configured || subtle.ConstantTimeCompare([]byte(r.Header.Get("X-Coyote-Secret")), []byte(secret)) != 1 {
 				w.Header().Set("Content-Type", "application/json")
 				w.WriteHeader(nethttp.StatusUnauthorized)
 				_ = json.NewEncoder(w).Encode(api.ErrorResponse{

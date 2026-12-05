@@ -9,6 +9,7 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"testing"
 	"time"
 
@@ -90,18 +91,30 @@ func TestEventHandler_IngestGitHubWebhook_IdempotentDuplicateNoSecondBuild(t *te
 	webhookSvc.SetMetrics(metrics)
 	h := newTestGitHubEventHandler(jobSvc, webhookSvc, metrics, "secret")
 
-	_, err := jobSvc.CreateJob(context.Background(), service.CreateJobInput{
-		ProjectID:    "project-1",
-		Name:         "backend-ci",
-		RepositoryID: "repo-1",
-		DefaultRef:   "main",
-		PushEnabled:  boolPtr(true),
-		PushBranch:   strPtr("main"),
-		PipelineYAML: "version: 1\nsteps:\n  - name: test\n    run: go test ./...\n",
-		Enabled:      boolPtr(true),
-	})
+	input := service.CreateJobInput{
+		ProjectID:     "project-1",
+		Name:          "backend-ci",
+		RepositoryURL: "https://github.com/example/backend.git",
+		DefaultRef:    "main",
+		PushEnabled:   boolPtr(true),
+		PushBranch:    strPtr("main"),
+		PipelineYAML:  "version: 1\nsteps:\n  - name: test\n    run: go test ./...\n",
+		Enabled:       boolPtr(true),
+	}
+	job, err := jobSvc.CreateJob(t.Context(), input)
 	if err != nil {
 		t.Fatalf("create job failed: %v", err)
+	}
+	input.Name = "staging"
+	input.RepositoryID = "repo-1"
+	input.RepositoryURL = ""
+	input.PushEnabled = boolPtr(false)
+	if _, createErr := jobSvc.CreateJob(t.Context(), input); createErr != nil {
+		t.Fatal(createErr)
+	}
+	baseline, err := buildRepo.List(t.Context())
+	if err != nil {
+		t.Fatal(err)
 	}
 
 	body := []byte(`{
@@ -118,31 +131,47 @@ func TestEventHandler_IngestGitHubWebhook_IdempotentDuplicateNoSecondBuild(t *te
 	}`)
 	sig := githubTestSignature("secret", body)
 
-	for i := range 2 {
+	deliver := func(id string) map[string]any {
+		t.Helper()
 		req := httptest.NewRequest(http.MethodPost, "/api/webhooks/github/apps/registration-1", bytes.NewReader(body))
 		req.Header.Set("X-GitHub-Event", "push")
-		req.Header.Set("X-GitHub-Delivery", "delivery-1")
+		req.Header.Set("X-GitHub-Delivery", id)
 		req.Header.Set("X-Hub-Signature-256", sig)
 
 		res := httptest.NewRecorder()
 		ingestTestGitHubWebhook(h, res, req)
 		if res.Code != http.StatusOK {
-			t.Fatalf("expected status %d on attempt %d, got %d body=%s", http.StatusOK, i+1, res.Code, res.Body.String())
+			t.Fatalf("delivery %s: got %d body=%s", id, res.Code, res.Body.String())
 		}
-		if i == 1 {
-			data := decodeDataMap(t, res)
-			if duplicate, _ := data["duplicate"].(bool); !duplicate {
-				t.Fatalf("expected duplicate=true on second delivery, got %v", data["duplicate"])
-			}
-		}
+		return decodeDataMap(t, res)
+	}
+	if data := deliver("before-binding"); data["matched_jobs"] != float64(0) || data["created_builds"] != float64(0) {
+		t.Fatalf("URL-only job or push-disabled sibling matched: %v", data)
+	}
+	if _, updateErr := jobSvc.UpdateJob(t.Context(), job.ID, service.UpdateJobInput{RepositoryIDSet: true, RepositoryID: strPtr("repo-1")}); updateErr != nil {
+		t.Fatal(updateErr)
+	}
+	if data := deliver("delivery-1"); data["matched_jobs"] != float64(1) || data["created_builds"] != float64(1) {
+		t.Fatalf("expected only bound push-enabled job: %v", data)
+	}
+	if data := deliver("delivery-1"); data["duplicate"] != true {
+		t.Fatalf("expected duplicate delivery: %v", data)
 	}
 
 	builds, err := buildRepo.List(context.Background())
 	if err != nil {
 		t.Fatalf("list builds failed: %v", err)
 	}
-	if len(builds) != 2 {
-		t.Fatalf("expected one initial build plus one queued webhook build for duplicate deliveries, got %d", len(builds))
+	if len(builds) != len(baseline)+1 {
+		t.Fatalf("expected one new build, got %d", len(builds)-len(baseline))
+	}
+	for _, build := range builds {
+		if slices.ContainsFunc(baseline, func(existing domain.Build) bool { return existing.ID == build.ID }) {
+			continue
+		}
+		if build.JobID == nil || *build.JobID != job.ID || build.SourceSHA == nil || *build.SourceSHA != "abc123" || build.CommitSHA == nil || *build.CommitSHA != "abc123" {
+			t.Fatalf("wrong queued job or source: %+v", build)
+		}
 	}
 
 	delivery, err := deliveryRepo.GetByProviderDeliveryID(context.Background(), "github", "delivery-1")
@@ -155,8 +184,8 @@ func TestEventHandler_IngestGitHubWebhook_IdempotentDuplicateNoSecondBuild(t *te
 	if got := metrics.OutcomeCount("github", "push", observability.WebhookOutcomeDuplicate); got != 1 {
 		t.Fatalf("expected duplicate metric count 1, got %d", got)
 	}
-	if got := metrics.OutcomeCount("github", "push", observability.WebhookOutcomeDeliveriesVerified); got != 1 {
-		t.Fatalf("expected deliveries_verified metric count 1, got %d", got)
+	if got := metrics.OutcomeCount("github", "push", observability.WebhookOutcomeDeliveriesVerified); got != 2 {
+		t.Fatalf("expected deliveries_verified metric count 2, got %d", got)
 	}
 	if got := metrics.OutcomeCount("github", "push", observability.WebhookOutcomeBuildQueued); got != 1 {
 		t.Fatalf("expected build_queued metric count 1, got %d", got)

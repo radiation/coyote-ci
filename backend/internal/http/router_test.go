@@ -10,6 +10,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"strings"
 	"testing"
 	"time"
@@ -18,6 +19,7 @@ import (
 	"github.com/radiation/coyote-ci/backend/internal/domain"
 	"github.com/radiation/coyote-ci/backend/internal/http/handler"
 	"github.com/radiation/coyote-ci/backend/internal/observability"
+	"github.com/radiation/coyote-ci/backend/internal/platform/config"
 	"github.com/radiation/coyote-ci/backend/internal/repository"
 	repositorymemory "github.com/radiation/coyote-ci/backend/internal/repository/memory"
 	"github.com/radiation/coyote-ci/backend/internal/service"
@@ -564,7 +566,7 @@ func TestNewRouter_OIDCModeMeRouteUsesSession(t *testing.T) {
 	}
 }
 
-func TestNewRouter_OIDCModeHealthAndIngressBypassSession(t *testing.T) {
+func TestNewRouter_OIDCModeHealthPublicButUnconfiguredPushRejected(t *testing.T) {
 	r, _ := newOIDCTestRouter(t)
 
 	healthReq := httptest.NewRequest(http.MethodGet, "/api/health", nil)
@@ -577,8 +579,8 @@ func TestNewRouter_OIDCModeHealthAndIngressBypassSession(t *testing.T) {
 	pushReq := httptest.NewRequest(http.MethodPost, "/api/events/push", bytes.NewBufferString(`{"repository_url":"https://github.com/example/backend.git","ref":"refs/heads/main","commit_sha":"abc123"}`))
 	pushRes := httptest.NewRecorder()
 	r.ServeHTTP(pushRes, pushReq)
-	if pushRes.Code != http.StatusOK {
-		t.Fatalf("expected push ingress status %d, got %d body=%s", http.StatusOK, pushRes.Code, pushRes.Body.String())
+	if pushRes.Code != http.StatusUnauthorized {
+		t.Fatalf("expected unconfigured push ingress to return 401, got %d body=%s", pushRes.Code, pushRes.Body.String())
 	}
 }
 
@@ -646,7 +648,8 @@ func TestNewRouter_HeaderModeHealthAndIngressBypassIdentityHeaders(t *testing.T)
 	webhookReq.Header.Set("X-GitHub-Delivery", "delivery-router-test")
 	webhookReq.Header.Set("X-Hub-Signature-256", githubRouterTestSignature("github-secret", body))
 	webhookRes := httptest.NewRecorder()
-	r.ServeHTTP(webhookRes, webhookReq)
+	nativeRouter := newIdentityTestRouter(auth.ModeHeader, "", "github-secret")
+	nativeRouter.ServeHTTP(webhookRes, webhookReq)
 	if webhookRes.Code != http.StatusAccepted {
 		t.Fatalf("expected webhook ingress status %d, got %d body=%s", http.StatusAccepted, webhookRes.Code, webhookRes.Body.String())
 	}
@@ -1554,11 +1557,56 @@ func TestNewRouter_PushEventRoute(t *testing.T) {
 	}
 
 	eventBody := `{"repository_url":"https://github.com/example/backend.git","ref":"main","commit_sha":"abc123"}`
-	eventReq := httptest.NewRequest(http.MethodPost, "/api/events/push", bytes.NewBufferString(eventBody))
-	eventRes := httptest.NewRecorder()
-	r.ServeHTTP(eventRes, eventReq)
-	if eventRes.Code != http.StatusOK {
-		t.Fatalf("expected push event status %d, got %d body=%s", http.StatusOK, eventRes.Code, eventRes.Body.String())
+	counts := func(t *testing.T) (int, int) {
+		t.Helper()
+		builds, err := buildRepo.List(t.Context())
+		if err != nil {
+			t.Fatal(err)
+		}
+		queue, err := buildRepo.ListQueue(t.Context(), repository.QueueListParams{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return len(builds), len(queue)
+	}
+	for _, tc := range []struct {
+		name, secret, credential, body string
+		unset                          bool
+		status, added                  int
+	}{
+		{name: "unset", unset: true, body: eventBody, status: http.StatusUnauthorized},
+		{name: "empty", body: eventBody, status: http.StatusUnauthorized},
+		{name: "blank even with matching header", secret: " \t", credential: " \t", body: eventBody, status: http.StatusUnauthorized},
+		{name: "missing header", secret: "key", body: eventBody, status: http.StatusUnauthorized},
+		{name: "incorrect header", secret: "key", credential: "bad", body: eventBody, status: http.StatusUnauthorized},
+		{name: "before parsing", secret: "key", body: "{", status: http.StatusUnauthorized},
+		{name: "authenticated parsing", secret: "key", credential: "key", body: "{", status: http.StatusBadRequest},
+		{name: "no normalization", secret: " key ", credential: "key", body: eventBody, status: http.StatusUnauthorized},
+		{name: "exact match", secret: " key ", credential: " key ", body: eventBody, status: http.StatusOK, added: 1},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Setenv("PUSH_EVENT_SECRET", tc.secret)
+			if tc.unset {
+				if unsetErr := os.Unsetenv("PUSH_EVENT_SECRET"); unsetErr != nil {
+					t.Fatal(unsetErr)
+				}
+			}
+			router := NewRouter(h, nil, jh, nil, nil, nil, eh, config.Load().PushEventSecret)
+			beforeBuilds, beforeQueue := counts(t)
+			req := httptest.NewRequest(http.MethodPost, "/api/events/push", strings.NewReader(tc.body))
+			if tc.credential != "" {
+				req.Header.Set("X-Coyote-Secret", tc.credential)
+			}
+			res := httptest.NewRecorder()
+			router.ServeHTTP(res, req)
+			if res.Code != tc.status {
+				t.Fatalf("got %d, want %d: %s", res.Code, tc.status, res.Body.String())
+			}
+			builds, queue := counts(t)
+			if builds-beforeBuilds != tc.added || queue-beforeQueue != tc.added {
+				t.Fatalf("added %d builds and %d queue entries, want %d each", builds-beforeBuilds, queue-beforeQueue, tc.added)
+			}
+		})
 	}
 }
 
