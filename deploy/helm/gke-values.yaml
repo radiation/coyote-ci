@@ -46,7 +46,7 @@ worker:
   name: coyote-kubernetes-worker-staging
   configMapName: coyote-gke-staging-worker
   databaseSecretProviderClass: coyote-staging-worker-database-secrets
-  maxInFlightJobs: 4
+  maxInFlightJobs: 6
   secrets: {project: bryanchoate, databaseUrl: coyote-staging-database-url}
 cloudBuild:
   enabled: true

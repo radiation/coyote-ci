@@ -65,8 +65,19 @@ func TestLoadAndResolve_RepositoryPipeline(t *testing.T) {
 		"Coyote Server Image":   {"node-000", "node-003", "node-004"},
 		"Coyote Frontend Image": {"node-005"},
 		"Coyote Worker Image":   {"node-000", "node-003", "node-004"},
+		"CLI Packages":          {"node-000", "node-003", "node-004"},
 		"Coyote MCP Image":      {"node-000", "node-003", "node-004"},
 		"Coyote Migrate Image":  {"node-000", "node-003", "node-004"},
+		"Release Compatibility": {"node-004"},
+		"Helm Package":          {"node-000"},
+	}
+	if len(resolved.Steps) != len(wantDependencies) {
+		t.Fatalf("resolved %d steps, want %d", len(resolved.Steps), len(wantDependencies))
+	}
+	for offset, name := range []string{"Coyote Server Image", "Coyote Frontend Image", "Coyote Worker Image", "CLI Packages", "Coyote MCP Image", "Coyote Migrate Image"} {
+		if got := resolved.Steps[6+offset].Name; got != name {
+			t.Fatalf("claim order at index %d: got %q, want %q", 6+offset, got, name)
+		}
 	}
 	for name, want := range wantDependencies {
 		step, found := byName[name]
@@ -98,6 +109,10 @@ func TestLoadAndResolve_RepositoryPipeline(t *testing.T) {
 		if byName[name].Cache == nil || byName[name].Cache.Preset != "node" {
 			t.Fatalf("step %q cache=%#v, want Node preset", name, byName[name].Cache)
 		}
+	}
+	dependenciesCache := byName["Backend Dependencies"].Cache
+	if dependenciesCache.ComponentPolicies["go-module"] != "pull-push" || dependenciesCache.ComponentPolicies["go-build"] != "off" {
+		t.Fatalf("unexpected dependency cache policy: %+v", dependenciesCache)
 	}
 	serverImage := byName["Coyote Server Image"]
 	if len(resolved.Release.Images) != 5 || len(resolved.Release.Artifacts) != 11 {
