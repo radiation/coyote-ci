@@ -223,6 +223,23 @@ PVC. Generic Kubernetes execution does not require Cloud Build. The optional
 managed-image Cloud Build integration requires `cloudBuild.enabled: true` and
 GCS artifact storage; the chart rejects Cloud Build with server-local artifacts.
 
+For an enabled Cloud Build worker, set `cloudBuild.machineType: E2_HIGHCPU_8`
+(or `CLOUD_BUILD_MACHINE_TYPE=E2_HIGHCPU_8` outside Helm) to select the machine
+for each independent image build. Leave it empty to omit `options.machineType`
+and let Google select its default. Other accepted values are `E2_MEDIUM`,
+`E2_STANDARD_2`, `E2_HIGHCPU_32`, `N1_HIGHCPU_8`, and `N1_HIGHCPU_32`.
+Values are case-sensitive; `UNSPECIFIED` is not accepted. This setting does not
+enable the adapter and is not a pipeline or Kubernetes pod resource setting.
+
+After a worker rollout, each fresh Google Create uses the submitting worker's
+configuration, including previously queued Coyote jobs, retries and reruns.
+Recovery adopts an existing Google build by execution-job tag or polls its
+saved handle; even builds still queued at Google keep their original allocation.
+Changing or clearing the setting does not replace, duplicate or resize them.
+To roll back, clear the value and roll the worker again. Allow for regional CPU
+quota: with 32 available CPUs, at most four eight-CPU image builds can run at
+once, irrespective of the worker's six execution slots.
+
 ### Install and validate
 
 Use the single Helm operation below with the desired application replicas.

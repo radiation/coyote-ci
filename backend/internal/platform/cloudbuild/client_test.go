@@ -468,6 +468,43 @@ func TestClientSubmitClassifiesProviderErrors(t *testing.T) {
 	}
 }
 
+func TestMachineType(t *testing.T) {
+	config := Config{ProjectID: "project", Location: "us-central1", RuntimeServiceAccount: "build@example.com", ArtifactRegistryRepository: "us-central1-docker.pkg.dev/project/ci"}
+	for _, invalid := range []string{"UNSPECIFIED", "e2_highcpu_8", "E2_HIGHCPU_16"} {
+		config.MachineType = invalid
+		if _, newErr := New(t.Context(), config, option.WithoutAuthentication()); newErr == nil || !strings.Contains(newErr.Error(), "invalid CLOUD_BUILD_MACHINE_TYPE") {
+			t.Fatalf("machine type %q: got %v", invalid, newErr)
+		}
+	}
+	for _, machineType := range []string{"", "E2_MEDIUM", "E2_STANDARD_2", "E2_HIGHCPU_8", "E2_HIGHCPU_32", "N1_HIGHCPU_8", "N1_HIGHCPU_32"} {
+		t.Run("create/"+machineType, func(t *testing.T) {
+			server := httptest.NewServer(http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
+				var payload struct{ Options map[string]string }
+				if decodeErr := json.NewDecoder(request.Body).Decode(&payload); decodeErr != nil {
+					t.Error(decodeErr)
+				}
+				if got, present := payload.Options["machineType"]; got != machineType || present != (machineType != "") {
+					t.Errorf("Create options = %v, want machine type %q (omitted when empty)", payload.Options, machineType)
+				}
+				writer.Header().Set("Content-Type", "application/json")
+				_, _ = writer.Write([]byte(`{"metadata":{"build":{"id":"build-1"}}}`))
+			}))
+			defer server.Close()
+			config.MachineType = machineType
+			client, newErr := New(t.Context(), config, option.WithEndpoint(server.URL+"/"), option.WithoutAuthentication())
+			if newErr != nil {
+				t.Fatal(newErr)
+			}
+			for _, platforms := range [][]string{nil, {"linux/amd64", "linux/arm64"}} {
+				request := domain.ImageBuildRequest{Source: domain.ImageBuildSource{Generation: "1"}, PublishedImageReference: config.ArtifactRegistryRepository + "/server:1.0.0", Spec: domain.RemoteImageBuildSpec{Platforms: platforms}}
+				if _, submitErr := client.Submit(t.Context(), request); submitErr != nil {
+					t.Fatal(submitErr)
+				}
+			}
+		})
+	}
+}
+
 func TestNewRequiresCloudBuildConfiguration(t *testing.T) {
 	if _, err := New(context.Background(), Config{}); err == nil {
 		t.Fatal("expected incomplete configuration error")

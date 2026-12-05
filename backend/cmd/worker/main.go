@@ -325,7 +325,7 @@ func resolveExecutionControllerWithImageBuild(cfg config.Config, workerService *
 		if stageErr != nil {
 			return nil, stageErr
 		}
-		builder, builderErr := platformcloudbuild.New(context.Background(), platformcloudbuild.Config{ProjectID: cfg.CloudBuildProject, Location: cfg.CloudBuildLocation, RuntimeServiceAccount: cfg.CloudBuildRuntimeServiceAccount, ArtifactRegistryRepository: cfg.CloudBuildArtifactRegistryRepository})
+		builder, builderErr := platformcloudbuild.New(context.Background(), platformcloudbuild.Config{ProjectID: cfg.CloudBuildProject, Location: cfg.CloudBuildLocation, MachineType: cfg.CloudBuildMachineType, RuntimeServiceAccount: cfg.CloudBuildRuntimeServiceAccount, ArtifactRegistryRepository: cfg.CloudBuildArtifactRegistryRepository})
 		if builderErr != nil {
 			return nil, builderErr
 		}

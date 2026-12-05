@@ -27,6 +27,7 @@ var validLogicalImageName = regexp.MustCompile(`^[a-z0-9][a-z0-9._/-]*$`)
 var validImageDigest = regexp.MustCompile(`^sha256:[a-f0-9]{64}$`)
 
 type Config struct {
+	MachineType                string
 	ProjectID                  string
 	Location                   string
 	RuntimeServiceAccount      string
@@ -34,6 +35,7 @@ type Config struct {
 }
 
 type Client struct {
+	machineType                string
 	projectID                  string
 	location                   string
 	runtimeServiceAccount      string
@@ -46,6 +48,11 @@ type Client struct {
 func New(ctx context.Context, config Config, options ...option.ClientOption) (*Client, error) {
 	if strings.TrimSpace(config.ProjectID) == "" || strings.TrimSpace(config.Location) == "" || strings.TrimSpace(config.RuntimeServiceAccount) == "" || strings.TrimSpace(config.ArtifactRegistryRepository) == "" {
 		return nil, errors.New("cloud build project, location, runtime service account, and artifact registry repository are required")
+	}
+	switch config.MachineType {
+	case "", "E2_MEDIUM", "E2_STANDARD_2", "E2_HIGHCPU_8", "E2_HIGHCPU_32", "N1_HIGHCPU_8", "N1_HIGHCPU_32":
+	default:
+		return nil, fmt.Errorf("invalid CLOUD_BUILD_MACHINE_TYPE %q: leave empty or use E2_MEDIUM, E2_STANDARD_2, E2_HIGHCPU_8, E2_HIGHCPU_32, N1_HIGHCPU_8, or N1_HIGHCPU_32", config.MachineType)
 	}
 	service, err := googlecloudbuild.NewService(ctx, options...)
 	if err != nil {
@@ -60,7 +67,7 @@ func New(ctx context.Context, config Config, options ...option.ClientOption) (*C
 	if repositoryErr != nil {
 		return nil, repositoryErr
 	}
-	return &Client{projectID: strings.TrimSpace(config.ProjectID), location: strings.TrimSpace(config.Location), runtimeServiceAccount: strings.TrimSpace(config.RuntimeServiceAccount), artifactRegistryRepository: repository, builds: googlecloudbuild.NewProjectsLocationsBuildsService(service), registry: registry, registryRepositoryName: repositoryName}, nil
+	return &Client{machineType: config.MachineType, projectID: strings.TrimSpace(config.ProjectID), location: strings.TrimSpace(config.Location), runtimeServiceAccount: strings.TrimSpace(config.RuntimeServiceAccount), artifactRegistryRepository: repository, builds: googlecloudbuild.NewProjectsLocationsBuildsService(service), registry: registry, registryRepositoryName: repositoryName}, nil
 }
 
 func (c *Client) ResolveTargetImageReference(logicalName, applicationVersion string) (string, error) {
@@ -185,7 +192,7 @@ func (c *Client) buildRequest(request domain.ImageBuildRequest) (*googlecloudbui
 		Source:         &googlecloudbuild.Source{StorageSource: &googlecloudbuild.StorageSource{Bucket: request.Source.Bucket, Object: request.Source.Object, Generation: generation}},
 		Steps:          []*googlecloudbuild.BuildStep{{Name: "gcr.io/cloud-builders/docker", Args: args, Env: []string{"DOCKER_BUILDKIT=1"}}},
 		Images:         []string{targetImage},
-		Options:        &googlecloudbuild.BuildOptions{Logging: "CLOUD_LOGGING_ONLY"},
+		Options:        &googlecloudbuild.BuildOptions{Logging: "CLOUD_LOGGING_ONLY", MachineType: c.machineType},
 		Timeout:        protobufDurationSeconds(request.Timeout),
 		ServiceAccount: c.serviceAccountResourceName(),
 		Tags:           []string{"coyote-execution-" + request.ExecutionJobID},

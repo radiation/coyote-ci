@@ -71,6 +71,7 @@ type Config struct {
 	ArtifactGCSProject                     string
 	CloudBuildProject                      string
 	CloudBuildLocation                     string
+	CloudBuildMachineType                  string
 	CloudBuildRuntimeServiceAccount        string
 	CloudBuildArtifactRegistryRepository   string
 	CloudBuildSourceBucket                 string
@@ -170,6 +171,7 @@ func Load() Config {
 		ArtifactGCSProject:                     getEnv("ARTIFACT_GCS_PROJECT", ""),
 		CloudBuildProject:                      getEnv("CLOUD_BUILD_PROJECT", getEnv("GOOGLE_CLOUD_PROJECT", "")),
 		CloudBuildLocation:                     getEnv("CLOUD_BUILD_LOCATION", ""),
+		CloudBuildMachineType:                  getEnv("CLOUD_BUILD_MACHINE_TYPE", ""),
 		CloudBuildRuntimeServiceAccount:        getEnv("CLOUD_BUILD_RUNTIME_SERVICE_ACCOUNT", ""),
 		CloudBuildArtifactRegistryRepository:   getEnv("CLOUD_BUILD_ARTIFACT_REGISTRY_REPOSITORY", ""),
 		CloudBuildSourceBucket:                 getEnv("CLOUD_BUILD_SOURCE_BUCKET", ""),

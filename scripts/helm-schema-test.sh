@@ -34,6 +34,23 @@ production_control_values="$repo_root/deploy/helm/examples/gke-production-contro
 production_worker_values="$repo_root/deploy/helm/examples/gke-production-unified-worker-values.yaml"
 
 helm template coyote-ci "$repo_root/deploy/helm/coyote-ci" --namespace coyote-ci --values "$production_control_values" --values "$production_worker_values" >"$temp_dir/production-worker.yaml"
+if grep -q CLOUD_BUILD_MACHINE_TYPE "$temp_dir/production-worker.yaml"; then
+  echo "unset Cloud Build machine type must not be rendered" >&2
+  exit 1
+fi
+helm template coyote-ci "$repo_root/deploy/helm/coyote-ci" --namespace coyote-ci --values "$production_control_values" --values "$production_worker_values" --set-string cloudBuild.machineType=E2_HIGHCPU_8 >"$temp_dir/machine-type.yaml"
+ruby -ryaml - "$temp_dir/machine-type.yaml" <<'RUBY'
+matches = []
+YAML.load_stream(File.read(ARGV.fetch(0))).compact.each do |doc|
+  pod = doc.dig("spec", "template", "spec") || {}
+  (Array(pod["containers"]) + Array(pod["initContainers"])).each do |container|
+    Array(container["env"]).each do |env|
+      matches << [doc.dig("metadata", "name"), container["name"], env["value"]] if env["name"] == "CLOUD_BUILD_MACHINE_TYPE"
+    end
+  end
+end
+abort "unexpected Cloud Build machine type placement: #{matches.inspect}" unless matches == [["coyote-kubernetes-worker", "worker", "E2_HIGHCPU_8"]]
+RUBY
 ruby -ryaml - "$temp_dir/production-worker.yaml" <<'RUBY'
 documents = YAML.load_stream(File.read(ARGV.fetch(0))).compact
 identities = documents.map { |document| [document["kind"], document.dig("metadata", "namespace"), document.dig("metadata", "name")] }
@@ -413,6 +430,9 @@ find_resource(renamed, "Deployment", "coyote-kubernetes-worker", "other-executio
   [{"executionNamespace" => "portable-control", "allowSharedExecutionNamespace" => true, "serviceAccounts" => {"worker" => {"name" => "coyote-server"}}}, "must be separate"],
   [{"executionNamespace" => "portable-control", "allowSharedExecutionNamespace" => true, "worker" => {"configMapName" => "coyote-control-plane"}}, "conflicts"],
   [{"cloudBuild" => {"enabled" => true}}, "requires GCS"],
+  [{"cloudBuild" => {"machineType" => "E2_HIGHCPU_8"}}, "explicit cloudBuild.enabled"],
+  [{"cloudBuild" => {"machineType" => "e2_highcpu_8"}}, "machineType"],
+  [{"cloudBuild" => {"machineType" => "UNSPECIFIED"}}, "machineType"],
   [{"cloudBuild" => {"project" => "implicit"}}, "explicit cloudBuild.enabled"]
 ].each { |overrides, failure| unified(root, overrides, failure: failure) }
 puts "Unified worker schema, scheduling, Secret and RBAC tests passed"
